@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { Link, Navigate, useLocation } from 'react-router-dom'
-import { supabase } from '../supabase'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { googleEnabled, supabase } from '../supabase'
+import { toast } from '../ui'
 import { homeFor, useAuth } from '../auth'
 
 function useSubmit(action) {
@@ -28,13 +29,31 @@ const Messages = ({ error, done }) => (
 )
 const google = () => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/login` } })
 
+// shown only when Google sign-in is switched on in Supabase
+function Google() {
+  const [on, setOn] = useState(false)
+  useEffect(() => { googleEnabled().then(setOn) }, [])
+  return on && <button type="button" className="btn outline" onClick={google}>Continue with Google</button>
+}
+
+// replaces a form once its email has gone out
+const CheckEmail = ({ email, text, again }) => (
+  <Box title="Check your email">
+    <p>{text} <b>{email}</b>.</p>
+    <p className="muted">It can take a minute. Look in your spam folder too.</p>
+    <Link to="/login" className="btn">Go to log in</Link>
+    <p><button className="link" onClick={again}>Use a different email</button></p>
+  </Box>
+)
+
 // sends a signed-in visitor to the right screen
 function useRedirect() {
   const { session, profile } = useAuth()
   const from = useLocation().state?.from
   if (!session || !profile) return null
   const incomplete = profile.role === 'student' && !(profile.phone && profile.college)
-  return <Navigate to={incomplete ? '/profile' : from || homeFor(profile.role)} replace />
+  if (incomplete) return <Navigate to="/profile" state={{ from }} replace />
+  return <Navigate to={from || homeFor(profile.role)} replace />
 }
 
 export function Login() {
@@ -42,7 +61,7 @@ export function Login() {
   const f = useSubmit((v) => supabase.auth.signInWithPassword(v))
   return redirect || (
     <Box title="Log in">
-      <button type="button" className="btn outline" onClick={google}>Continue with Google</button>
+      <Google />
       <form onSubmit={f.submit}>
         <Field label="Email" name="email" type="email" autoComplete="email" />
         <Field label="Password" name="password" type="password" autoComplete="current-password" />
@@ -56,21 +75,25 @@ export function Login() {
 
 export function Signup() {
   const redirect = useRedirect()
+  const [sentTo, setSentTo] = useState('')
   const f = useSubmit(async ({ full_name, email, password }) => {
     const { error } = await supabase.auth.signUp({
       email, password, options: { data: { full_name }, emailRedirectTo: `${location.origin}/login` },
     })
-    return { error, done: 'Check your email to confirm your account.' }
+    if (!error) setSentTo(email)
+    return { error }
   })
-  return redirect || (
+  if (redirect) return redirect
+  if (sentTo) return <CheckEmail email={sentTo} text="We sent a confirmation link to" again={() => setSentTo('')} />
+  return (
     <Box title="Sign up">
-      <button type="button" className="btn outline" onClick={google}>Continue with Google</button>
+      <Google />
       <form onSubmit={f.submit}>
         <Field label="Full name (as it should appear on your certificate)" name="full_name" autoComplete="name" />
         <Field label="Email" name="email" type="email" autoComplete="email" />
         <Field label="Password (at least 8 characters)" name="password" type="password" minLength={8} autoComplete="new-password" />
         <Messages {...f} />
-        <button className="btn" disabled={f.busy}>Sign up</button>
+        <button className="btn" disabled={f.busy}>{f.busy ? 'Creating your account…' : 'Sign up'}</button>
       </form>
       <p>Already registered? <Link to="/login">Log in</Link></p>
     </Box>
@@ -78,26 +101,31 @@ export function Signup() {
 }
 
 export function Forgot() {
+  const [sentTo, setSentTo] = useState('')
   const f = useSubmit(async ({ email }) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${location.origin}/reset-password` })
-    return { error, done: 'If that email is registered, a reset link is on its way.' }
+    if (!error) setSentTo(email)
+    return { error }
   })
+  if (sentTo) return <CheckEmail email={sentTo} text="If an account exists, a reset link is on its way to" again={() => setSentTo('')} />
   return (
     <Box title="Reset password">
       <form onSubmit={f.submit}>
         <Field label="Email" name="email" type="email" />
         <Messages {...f} />
-        <button className="btn" disabled={f.busy}>Send reset link</button>
+        <button className="btn" disabled={f.busy}>{f.busy ? 'Sending…' : 'Send reset link'}</button>
       </form>
     </Box>
   )
 }
 
 export function Reset() {
-  const { session } = useAuth()
+  const { session, profile } = useAuth()
+  const navigate = useNavigate()
   const f = useSubmit(async ({ password }) => {
     const { error } = await supabase.auth.updateUser({ password })
-    return { error, done: 'Password changed.' }
+    if (!error) { toast('Password changed.'); navigate(homeFor(profile?.role), { replace: true }) }
+    return { error }
   })
   return (
     <Box title="Set a new password">
@@ -105,7 +133,7 @@ export function Reset() {
         <form onSubmit={f.submit}>
           <Field label="New password" name="password" type="password" minLength={8} autoComplete="new-password" />
           <Messages {...f} />
-          <button className="btn" disabled={f.busy}>Save</button>
+          <button className="btn" disabled={f.busy}>{f.busy ? 'Saving…' : 'Save'}</button>
         </form>
       ) : <p>Open this page from the link in your email. <Link to="/forgot-password">Send a new link</Link></p>}
     </Box>

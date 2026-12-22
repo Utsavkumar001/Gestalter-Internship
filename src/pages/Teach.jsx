@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import { domainName, showDate } from '../util'
+import { Loading, toast, useBusy } from '../ui'
 
 // one quiz question per line: question | option | *correct option | option
 const parseQuiz = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
@@ -17,13 +18,18 @@ function Content({ domain, batches }) {
   const [from, setFrom] = useState('')
   const [message, setMessage] = useState('')
   const current = Number(batch || batches[0]?.id || 0)
+  const [busy, once] = useBusy()
+  const formRef = useRef(null)
+  useEffect(() => { if (editing) formRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [editing])
   const load = () => current && supabase.from('items').select('*, quiz_questions(question, options, answer)')
     .eq('batch_id', current).eq('domain_slug', domain).order('week').order('id').then(({ data }) => setItems(data ?? []))
   useEffect(() => { setEditing(null); setMessage(''); load() }, [current, domain])
 
-  const save = async (e) => {
+  const save = (e) => {
     e.preventDefault()
-    const v = Object.fromEntries(new FormData(e.target))
+    const form = e.target
+    once(async () => {
+    const v = Object.fromEntries(new FormData(form))
     let questions
     try { questions = parseQuiz(v.quiz) } catch (err) { return setMessage(err.message) }
     const row = { batch_id: current, domain_slug: domain, week: Number(v.week), kind: v.kind, title: v.title.trim(), body: v.body }
@@ -35,19 +41,22 @@ function Content({ domain, batches }) {
       const res = await supabase.from('quiz_questions').insert(questions.map((q) => ({ ...q, item_id: data.id })))
       if (res.error) return setMessage(res.error.message)
     }
-    e.target.reset(); setEditing(null); setMessage('Saved.'); load()
+    form.reset(); setEditing(null); setMessage(''); toast('Saved.'); await load()
+    })
   }
   const remove = async (item) => {
     if (!confirm(`Delete "${item.title}"?`)) return
     const { error } = await supabase.from('items').delete().eq('id', item.id)
-    setMessage(error ? 'Students have submitted work for this, so it cannot be deleted.' : 'Deleted.')
+    if (error) toast('Students have submitted work for this, so it cannot be deleted.', 'error')
+    else toast('Deleted.')
     load()
   }
-  const copy = async () => {
+  const copy = () => once(async () => {
     const { data, error } = await supabase.rpc('copy_content', { p_from: Number(from), p_to: current, p_domain: domain })
-    setMessage(error ? error.message : `${data} items copied.`)
-    load()
-  }
+    if (error) toast(error.message, 'error')
+    else { toast(`${data} items copied.`); setFrom('') }
+    await load()
+  })
   if (!batches.length) return <p className="muted">Create a batch first.</p>
   const quizText = (editing?.quiz_questions ?? []).map((q) => [q.question, ...q.options.map((o, i) => (i + 1 === q.answer ? '*' : '') + o)].join(' | ')).join('\n')
   return (
@@ -69,10 +78,10 @@ function Content({ domain, batches }) {
             <option value="">Copy content from…</option>
             {batches.filter((b) => b.id !== current).map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}
           </select>
-          <button type="button" className="btn outline" disabled={!from} onClick={copy}>Copy</button>
+          <button type="button" className="btn outline" disabled={!from || busy} onClick={copy}>Copy</button>
         </p>
       )}
-      <form key={editing?.id ?? 'new'} onSubmit={save} className="narrowform">
+      <form ref={formRef} key={editing?.id ?? 'new'} onSubmit={save} className="narrowform">
         <h3>{editing ? 'Edit item' : 'Add item'}</h3>
         <label>Type<select name="kind" defaultValue={editing?.kind ?? 'lesson'}>
           <option value="lesson">Lesson</option><option value="assignment">Assignment</option><option value="final">Final project</option>
@@ -81,8 +90,8 @@ function Content({ domain, batches }) {
         <label>Title<input name="title" defaultValue={editing?.title} required /></label>
         <label>Details<textarea name="body" rows={6} defaultValue={editing?.body} /></label>
         <label>Quiz (optional): question | option | *correct option<textarea name="quiz" rows={3} defaultValue={quizText} /></label>
-        {message && <p role="status">{message}</p>}
-        <button className="btn">Save</button>
+        {message && <p className="error" role="alert">{message}</p>}
+        <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
         {editing && <button type="button" className="link" onClick={() => setEditing(null)}>Cancel</button>}
       </form>
     </section>
@@ -90,7 +99,8 @@ function Content({ domain, batches }) {
 }
 
 function Reviews({ domain }) {
-  const [list, setList] = useState([])
+  const [list, setList] = useState(null)
+  const [busy, once] = useBusy()
   const [comments, setComments] = useState({})
   const [picked, setPicked] = useState([])
   const [showDone, setShowDone] = useState(false)
@@ -99,12 +109,14 @@ function Reviews({ domain }) {
   const [saved, setSaved] = useState(() => { try { return JSON.parse(localStorage.getItem('comments')) ?? [] } catch { return [] } })
   const load = () => supabase.rpc('review_queue').then(({ data, error }) => { setList(data ?? []); setError(error?.message ?? '') })
   useEffect(() => { load() }, [])
-  const rows = list.filter((r) => r.domain_slug === domain && (showDone || r.status !== 'done'))
+  const rows = (list ?? []).filter((r) => r.domain_slug === domain && (showDone || r.status !== 'done'))
 
-  const mark = async (ids, status, comment) => {
+  const mark = (ids, status, comment) => once(async () => {
     const { error } = await supabase.rpc('review', { p_ids: ids, p_status: status, p_comment: comment ?? null })
-    setError(error?.message ?? ''); setPicked([]); load()
-  }
+    setError(error?.message ?? ''); setPicked([])
+    if (!error) toast({ done: 'Marked done.', redo: 'Sent back to redo.', under_review: 'Marked under review.' }[status])
+    await load()
+  })
   const remember = (text) => {
     if (!text?.trim() || saved.includes(text)) return
     const next = [text, ...saved].slice(0, 15)
@@ -116,7 +128,7 @@ function Reviews({ domain }) {
       <h2>Reviews</h2>
       <label className="check"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show done work</label>
       {error && <p className="error">{error}</p>}
-      {rows.length === 0 && <p className="muted">Nothing to review.</p>}
+      {list === null ? <Loading /> : rows.length === 0 && <p className="muted">Nothing to review.</p>}
       <datalist id="saved-comments">{saved.map((c) => <option key={c} value={c} />)}</datalist>
       {rows.map((r) => (
         <article className="card task" key={r.id}>
@@ -128,12 +140,12 @@ function Reviews({ domain }) {
           <label>Comment<input list="saved-comments" value={comments[r.id] ?? r.comment} onChange={(e) => setComments({ ...comments, [r.id]: e.target.value })} /></label>
           <p className="actions">
             {[['done', 'Mark done'], ['redo', 'Undone: ask to redo'], ['under_review', 'Under review']].map(([status, label]) => (
-              <button key={status} className="btn outline" onClick={() => { remember(comments[r.id]); mark([r.id], status, comments[r.id]) }}>{label}</button>
+              <button key={status} className="btn outline" disabled={busy} onClick={() => { remember(comments[r.id]); mark([r.id], status, comments[r.id]) }}>{label}</button>
             ))}
           </p>
         </article>
       ))}
-      {picked.length > 0 && <button className="btn" onClick={() => mark(picked, 'done')}>Mark {picked.length} selected done</button>}
+      {picked.length > 0 && <button className="btn" disabled={busy} onClick={() => mark(picked, 'done')}>Mark {picked.length} selected done</button>}
     </section>
   )
 }
@@ -141,6 +153,7 @@ function Reviews({ domain }) {
 function Messages({ domain, batches, isMain }) {
   const [news, setNews] = useState([])
   const [doubts, setDoubts] = useState([])
+  const [busy, once] = useBusy()
   const [error, setError] = useState('')
   const load = () => {
     supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(20).then(({ data }) => setNews(data ?? []))
@@ -148,21 +161,27 @@ function Messages({ domain, batches, isMain }) {
       .eq('answer', '').order('created_at').then(({ data }) => setDoubts(data ?? []))
   }
   useEffect(() => { load() }, [domain])
-  const post = async (e) => {
+  const post = (e) => {
     e.preventDefault()
     const form = e.target
+    once(async () => {
     const v = Object.fromEntries(new FormData(form))
     const { error } = await supabase.from('announcements').insert({
       body: v.body.trim(), batch_id: v.batch ? Number(v.batch) : null, domain_slug: v.everyone ? null : domain,
     })
-    setError(error?.message ?? ''); if (!error) form.reset(); load()
+    setError(error?.message ?? ''); if (!error) { form.reset(); toast('Announcement posted.') } load()
+    })
   }
-  const answer = async (e, d) => {
+  const answer = (e, d) => {
     e.preventDefault()
-    const { error } = await supabase.from('doubts').update({ answer: new FormData(e.target).get('answer').trim() }).eq('id', d.id)
-    setError(error?.message ?? ''); load()
+    const text = new FormData(e.target).get('answer').trim()
+    once(async () => {
+      const { error } = await supabase.from('doubts').update({ answer: text }).eq('id', d.id)
+      if (error) return toast(error.message, 'error')
+      toast('Reply sent.'); load()
+    })
   }
-  const remove = async (n) => { if (confirm('Delete this announcement?')) { await supabase.from('announcements').delete().eq('id', n.id); load() } }
+  const remove = async (n) => { if (confirm('Delete this announcement?')) { await supabase.from('announcements').delete().eq('id', n.id); toast('Announcement deleted.'); load() } }
   return (
     <section>
       <h2>Student doubts</h2>
@@ -171,7 +190,7 @@ function Messages({ domain, batches, isMain }) {
         <form className="card task" key={d.id} onSubmit={(e) => answer(e, d)}>
           <p><b>{d.enrolments.name_on_certificate}:</b> {d.message}</p>
           <label>Reply<textarea name="answer" required rows={2} /></label>
-          <button className="btn outline">Send reply</button>
+          <button className="btn outline" disabled={busy}>Send reply</button>
         </form>
       ))}
       <h2>Announcements</h2>
@@ -184,7 +203,7 @@ function Messages({ domain, batches, isMain }) {
         <label>Batch<select name="batch"><option value="">All batches</option>{batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}</select></label>
         {isMain && <label className="check"><input type="checkbox" name="everyone" />Send to all domains</label>}
         {error && <p className="error">{error}</p>}
-        <button className="btn outline">Post</button>
+        <button className="btn outline" disabled={busy}>Post</button>
       </form>
     </section>
   )

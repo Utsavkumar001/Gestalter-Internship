@@ -85,3 +85,7 @@ progress { appearance:none; -webkit-appearance:none; height:10px; border:0; bord
 progress::-webkit-progress-bar { background:#e7e3da; }
 progress::-webkit-progress-value { background:#e8661b; }
 progress::-moz-progress-bar { background:#e8661b; }
+.backbar { max-width:1000px; margin:0 auto; padding:14px 20px 0; }
+.toasts { position:fixed; left:12px; right:12px; bottom:16px; z-index:10; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; }
+.toasts p { margin:0; padding:10px 16px; border-radius:8px; color:#fff; background:#17693a; max-width:460px; box-shadow:0 4px 16px rgb(0 0 0 / .2); }
+.toasts p.error { background:#a5211c; color:#fff; }

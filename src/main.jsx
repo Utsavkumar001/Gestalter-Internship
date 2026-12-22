@@ -1,6 +1,6 @@
 import { StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, Guard, homeFor, useAuth } from './auth'
 import { supabase } from './supabase'
 import { CONTACT_EMAIL } from './data'
@@ -11,12 +11,19 @@ import { Profile, Dashboard, DomainAdmin, Admin } from './pages/Private'
 import { Enrol } from './pages/Enrol'
 import { Learn } from './pages/Learn'
 import { DocumentPage, Verify } from './pages/Documents'
+import { Back, Toaster, toast } from './ui'
 import './styles.css'
 
 function Layout() {
   const { session, profile } = useAuth()
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const logout = async () => {
+    navigate('/unpaid', { replace: true })
+    await supabase.auth.signOut()
+    toast('You are logged out.')
+  }
   return (
     <>
       <header>
@@ -30,7 +37,7 @@ function Layout() {
             {session ? (
               <>
                 <Link to={homeFor(profile?.role)} className="btn">My account</Link>
-                <button className="link" onClick={() => supabase.auth.signOut()}>Log out</button>
+                <button className="link" onClick={logout}>Log out</button>
               </>
             ) : (
               <>
@@ -42,6 +49,7 @@ function Layout() {
         </div>
       </header>
       <main>
+        <Back />
         <Routes>
           <Route path="/" element={<Navigate to="/unpaid" replace />} />
           <Route path="/unpaid" element={<Unpaid />} />
@@ -68,6 +76,7 @@ function Layout() {
           <Route path="*" element={<Navigate to="/unpaid" replace />} />
         </Routes>
       </main>
+      <Toaster />
       <footer>
         <div className="bar">
           <Link to="/verify">Verify certificate</Link><Link to="/faq">FAQ</Link><Link to="/contact">Contact</Link><Link to="/terms">Terms</Link>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { DOMAINS, FEES, FEE_NOTE } from '../data'
 import { supabase } from '../supabase'
+import { homeFor, useAuth } from '../auth'
 import { showDate } from '../util'
 
 // fees come from the database when connected, so they match what students are charged
@@ -12,6 +13,14 @@ function useFees() {
       .then(({ data }) => data?.length && setFees(data.map((f) => [f.weeks, f.amount_inr])))
   }, [])
   return fees
+}
+
+// the main button depends on who is looking
+function Start({ domain }) {
+  const { session, profile } = useAuth()
+  if (!session) return <Link to="/signup" className="btn big">Create your account</Link>
+  if (profile?.role === 'student') return <Link to={`/enrol${domain ? `?domain=${domain}` : ''}`} className="btn big">Enrol now</Link>
+  return <Link to={homeFor(profile?.role)} className="btn big">Go to my account</Link>
 }
 
 function FeeTable() {
@@ -36,7 +45,7 @@ export function Unpaid() {
         <p className="tag">Unpaid Internship · no stipend</p>
         <h1>Learn by building, one week at a time.</h1>
         <p>Follow weekly modules, submit real work and get it reviewed. Finish and earn a certificate anyone can verify.</p>
-        <Link to="/signup" className="btn big">Create your account</Link>
+        <Start />
       </section>
       <section>
         <h2>Choose your domain</h2>
@@ -82,7 +91,7 @@ export function Domain() {
           {next ? <>Next batch starts <b>{showDate(next.start_date)}</b>. Register by {showDate(next.registration_closes)}. {next.seats_left} seats left.</>
                 : <>Next batch date: <b>to be announced</b>.</>}
         </p>
-        <Link to="/signup" className="btn big">Create your account</Link>
+        <Start domain={slug} />
       </section>
       <section>
         <h2>What you will do</h2>

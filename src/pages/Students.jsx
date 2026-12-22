@@ -3,17 +3,19 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { DOMAINS } from '../data'
 import { domainName, downloadCSV, showDate, todayIST } from '../util'
+import { Loading, toast, useBusy } from '../ui'
 
 function useStudents() {
   const [students, setStudents] = useState([])
+  const [loading, setLoading] = useState(true)
   const [batches, setBatches] = useState([])
   const load = () => {
-    supabase.rpc('student_list').then(({ data }) => setStudents(data ?? []))
+    supabase.rpc('student_list').then(({ data }) => { setStudents(data ?? []); setLoading(false) })
     supabase.from('batches').select('id, start_date, batch_domains(domain_slug, seats)').order('start_date', { ascending: false })
       .then(({ data }) => setBatches(data ?? []))
   }
   useEffect(() => { load() }, [])
-  return { students, batches, load }
+  return { students, batches, load, loading }
 }
 
 export function Overview() {
@@ -36,7 +38,8 @@ export function Overview() {
 }
 
 export function StudentList() {
-  const { students, batches, load } = useStudents()
+  const { students, batches, load, loading } = useStudents()
+  const [busy, once] = useBusy()
   const [f, setF] = useState({ text: '', batch: '', domain: '', status: '' })
   const [message, setMessage] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -46,10 +49,12 @@ export function StudentList() {
     && (!f.status || (f.status === 'inactive' ? s.inactive : f.status === 'behind' ? s.behind > 0 : s.status === f.status))
     && `${s.student} ${s.email} ${s.phone} ${s.college}`.toLowerCase().includes(f.text.toLowerCase()))
 
-  const run = async (name, args, ok) => {
+  const run = (name, args, ok) => once(async () => {
     const { data, error } = await supabase.rpc(name, args)
-    setMessage(error ? error.message : ok(data)); load()
-  }
+    if (error) toast(error.message, 'error')
+    else toast(ok(data))
+    await load()
+  })
   const shift = (s, batch) => {
     if (confirm(`Move ${s.student} to the batch starting ${showDate(startOf(batch))}?`))
       run('shift_batch', { p_enrolment: s.enrolment_id, p_batch: batch }, () => 'Student moved.')
@@ -57,12 +62,13 @@ export function StudentList() {
   const remove = (s) => { if (confirm(`Remove ${s.student} from this internship? The fee is not refunded.`)) run('remove_student', { p_enrolment: s.enrolment_id }, () => 'Student removed.') }
   const coupon = (s) => {
     const percent = Number(prompt('Discount % for their next internship (1 to 98)'))
-    if (percent) run('personal_coupon', { p_enrolment: s.enrolment_id, p_percent: percent }, (code) => `Coupon ${code} created for ${s.student}. Send it to them.`)
+    if (percent) run('personal_coupon', { p_enrolment: s.enrolment_id, p_percent: percent }, (code) => { setMessage(`Coupon ${code} created for ${s.student}. Send it to them.`); return 'Coupon created.' })
   }
-  const remind = async () => {
+  const remind = () => once(async () => {
     const { data, error } = await supabase.functions.invoke('send-emails', { body: {} })
-    setMessage(error ? 'Could not send. Check the email setup.' : `${data.queued} reminders added, ${data.sent} emails sent.`)
-  }
+    if (error) toast('Could not send. Check the email setup.', 'error')
+    else toast(`${data.queued} reminders added, ${data.sent} emails sent.`)
+  })
   const exportAll = () => downloadCSV('students.csv', shown.map((s) => ({
     Name: s.student, Email: s.email, Phone: s.phone, College: s.college, Domain: domainName(s.domain_slug),
     Batch: startOf(s.batch_id), Weeks: s.weeks, Status: s.status, Done: s.done, Total: s.total, Behind: s.behind,
@@ -84,10 +90,10 @@ export function StudentList() {
       </div>
       <p className="actions">
         <button className="btn outline" onClick={exportAll}>Download for Excel (CSV)</button>
-        <button className="btn outline" onClick={remind}>Email students who are behind</button>
+        <button className="btn outline" disabled={busy} onClick={remind}>Email students who are behind</button>
       </p>
       {message && <p role="status">{message}</p>}
-      <p className="muted">{shown.length} students</p>
+      {loading ? <Loading /> : <p className="muted">{shown.length} students</p>}
       {shown.map((s) => (
         <article className="card task" key={s.enrolment_id}>
           <p><b>{s.student}</b> · {s.email} · {s.phone}<br />
@@ -112,7 +118,8 @@ export function StudentList() {
 }
 
 export function Certificates() {
-  const [list, setList] = useState([])
+  const [list, setList] = useState(null)
+  const [busy, once] = useBusy()
   const [signers, setSigners] = useState([])
   const [picked, setPicked] = useState([])
   const [message, setMessage] = useState('')
@@ -122,33 +129,40 @@ export function Certificates() {
   }
   useEffect(() => { load() }, [])
 
-  const issue = async (type, ids) => {
+  const issue = (type, ids) => once(async () => {
     const { data, error } = await supabase.rpc('issue', { p_enrolments: ids, p_type: type })
-    setMessage(error ? error.message : `${data} issued.`); setPicked([]); load()
-  }
+    if (error) toast(error.message, 'error')
+    else toast(`${data} issued.`)
+    setPicked([]); await load()
+  })
   const status = async (code, value) => {
     if (value === 'revoked' && !confirm('Revoke this document?')) return
     const { error } = await supabase.rpc('set_document_status', { p_code: code, p_status: value })
-    setMessage(error ? error.message : 'Updated.'); load()
+    if (error) toast(error.message, 'error')
+    else toast('Updated.')
+    load()
   }
   const choose = async (id) => {
     await supabase.from('signatories').update({ chosen: false }).neq('id', id)
-    await supabase.from('signatories').update({ chosen: true }).eq('id', id)
+    const { error } = await supabase.from('signatories').update({ chosen: true }).eq('id', id)
+    toast(error ? error.message : 'Signature changed.', error ? 'error' : 'ok')
     load()
   }
-  const addSigner = async (e) => {
+  const addSigner = (e) => {
     e.preventDefault()
     const form = e.target
+    once(async () => {
     const v = new FormData(form)
     const file = v.get('image')
     if (file.size > 200000) return setMessage('Signature image must be under 200 KB.')
     const image = file.size ? await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file) }) : ''
     const { error } = await supabase.from('signatories').insert({ name: v.get('name'), title: v.get('title'), image, chosen: signers.length === 0 })
-    setMessage(error ? error.message : 'Signatory added.'); if (!error) form.reset(); load()
+    setMessage(error ? error.message : ''); if (!error) { form.reset(); toast('Signatory added.') } load()
+    })
   }
   const cell = (row, type, label) => {
     const code = row[`${type}_code`], state = row[`${type}_status`]
-    if (!code) return row[type] ? <button className="btn outline" onClick={() => issue(type, [row.enrolment_id])}>Issue {label}</button> : <span className="muted">{label}: not eligible</span>
+    if (!code) return row[type] ? <button className="btn outline" disabled={busy} onClick={() => issue(type, [row.enrolment_id])}>Issue {label}</button> : <span className="muted">{label}: not eligible</span>
     return <span>{label}: <Link to={`/document/${code}`}>{code}</Link> <b className={`tag ${state}`}>{state}</b>{' '}
       {state !== 'valid' && <button className="link" onClick={() => status(code, 'valid')}>Restore</button>}{' '}
       {state !== 'revoked' && <button className="link" onClick={() => status(code, 'revoked')}>Revoke</button>}</span>
@@ -157,8 +171,9 @@ export function Certificates() {
     <section>
       <h2>Eligible and issued</h2>
       {message && <p role="status">{message}</p>}
-      {list.length === 0 && <p className="muted">No student is eligible yet. Students appear after their duration ends.</p>}
-      {list.map((r) => (
+      {list === null && <Loading />}
+      {list?.length === 0 && <p className="muted">No student is eligible yet. Students appear after their duration ends.</p>}
+      {list?.map((r) => (
         <article className="card task" key={r.enrolment_id}>
           <label className="check"><input type="checkbox" checked={picked.includes(r.enrolment_id)}
             onChange={(e) => setPicked(e.target.checked ? [...picked, r.enrolment_id] : picked.filter((x) => x !== r.enrolment_id))} />
@@ -167,8 +182,8 @@ export function Certificates() {
         </article>
       ))}
       {picked.length > 0 && <p className="actions">
-        <button className="btn" onClick={() => issue('certificate', picked)}>Issue certificates</button>
-        <button className="btn" onClick={() => issue('lor', picked)}>Issue LoRs</button></p>}
+        <button className="btn" disabled={busy} onClick={() => issue('certificate', picked)}>Issue certificates</button>
+        <button className="btn" disabled={busy} onClick={() => issue('lor', picked)}>Issue LoRs</button></p>}
       <h2>Signature on new documents</h2>
       {signers.map((s) => (
         <label className="check" key={s.id}><input type="radio" name="signer" checked={s.chosen} onChange={() => choose(s.id)} />{s.name}, {s.title}</label>
@@ -177,7 +192,7 @@ export function Certificates() {
         <label>Name<input name="name" required /></label>
         <label>Title<input name="title" placeholder="Founder, Gestalter Studio" required /></label>
         <label>Signature image (PNG or JPG, under 200 KB)<input type="file" name="image" accept="image/png,image/jpeg" /></label>
-        <button className="btn outline">Add signatory</button>
+        <button className="btn outline" disabled={busy}>Add signatory</button>
       </form>
     </section>
   )

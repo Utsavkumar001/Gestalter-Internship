@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { useAuth } from '../auth'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { homeFor, useAuth } from '../auth'
+import { Loading, toast, useBusy } from '../ui'
 import { supabase } from '../supabase'
 import { DOMAINS } from '../data'
 import { addWeeks, showDate, todayIST } from '../util'
@@ -11,14 +12,22 @@ import { Batches, Coupons, Flagged } from './Manage'
 export function Profile() {
   const { profile, reload } = useAuth()
   const [message, setMessage] = useState(null)
-  const save = async (e) => {
+  const [busy, once] = useBusy()
+  const navigate = useNavigate()
+  const from = useLocation().state?.from
+  const save = (e) => {
     e.preventDefault()
-    const v = Object.fromEntries(new FormData(e.target))
+    const form = e.target
+    once(async () => {
+    const v = Object.fromEntries(new FormData(form))
     for (const k in v) v[k] = v[k].trim()
     if (Object.values(v).some((x) => !x)) return setMessage({ error: 'Please fill in every field.' })
     const { error } = await supabase.from('profiles').update(v).eq('id', profile.id)
-    setMessage(error ? { error: error.message } : { ok: 'Saved.' })
-    if (!error) reload()
+    if (error) return setMessage({ error: error.message })
+    await reload()
+    toast('Profile saved.')
+    navigate(from || homeFor(profile.role), { replace: true })
+    })
   }
   const field = (name, label, props) => (
     <label>{label}<input name={name} defaultValue={profile[name]} required {...props} /></label>
@@ -34,8 +43,7 @@ export function Profile() {
         {field('year', 'Year')}
         {field('phone', 'Phone (10 digits)', { type: 'tel', pattern: '[0-9]{10}' })}
         {message?.error && <p className="error" role="alert">{message.error}</p>}
-        {message?.ok && <p className="ok" role="status">{message.ok}</p>}
-        <button className="btn">Save</button>
+        <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save and continue'}</button>
       </form>
     </div>
   )
@@ -85,6 +93,7 @@ export function Dashboard() {
       <h1 className="noprint">Hello, {profile.full_name || 'student'}</h1>
       <p className="noprint"><Link to="/enrol" className="btn">Enrol in an internship</Link> <Link to="/profile">Edit profile</Link></p>
       {news.length > 0 && <div className="card noprint"><h3>Announcements</h3>{news.map((n) => <p key={n.id}>{n.body}</p>)}</div>}
+      {list === null && <Loading />}
       {list?.length === 0 && <p className="muted noprint">You are not enrolled yet. If you just paid, refresh in a few minutes.</p>}
       {list?.map((e) => {
         const start = e.batch_domains.batches.start_date
@@ -122,19 +131,21 @@ export function DomainAdmin() {
 function Admins() {
   const [admins, setAdmins] = useState([])
   const [message, setMessage] = useState(null)
+  const [busy, once] = useBusy()
   const load = () => supabase.from('profiles').select('email, domain_slug').eq('role', 'domain_admin')
     .then(({ data, error }) => error ? setMessage({ error: error.message }) : setAdmins(data))
   useEffect(() => { load() }, [])
 
-  const run = async (name, args, ok) => {
+  const run = (name, args, ok, form) => once(async () => {
     const { error } = await supabase.rpc(name, args)
-    setMessage(error ? { error: error.message } : { ok })
-    load()
-  }
+    setMessage(error ? { error: error.message } : null)
+    if (!error) { toast(ok); form?.reset() }
+    await load()
+  })
   const appoint = (e) => {
     e.preventDefault()
     const v = Object.fromEntries(new FormData(e.target))
-    run('appoint_domain_admin', { p_email: v.email, p_domain: v.domain }, 'Domain admin appointed.')
+    run('appoint_domain_admin', { p_email: v.email, p_domain: v.domain }, 'Domain admin appointed.', e.target)
   }
   return (
     <section>
@@ -155,8 +166,7 @@ function Admins() {
         <label>Their email<input name="email" type="email" required /></label>
         <label>Domain<select name="domain">{DOMAINS.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}</select></label>
         {message?.error && <p className="error" role="alert">{message.error}</p>}
-        {message?.ok && <p className="ok" role="status">{message.ok}</p>}
-        <button className="btn">Appoint</button>
+        <button className="btn" disabled={busy}>Appoint</button>
       </form>
     </section>
   )
@@ -165,7 +175,9 @@ function Admins() {
 const TABS = ['Overview', 'Students', 'Batches', 'Coupons', 'Certificates', 'Teaching', 'Admins', 'Log']
 
 export function Admin() {
-  const [tab, setTab] = useState('Overview')
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.includes(params.get('tab')) ? params.get('tab') : 'Overview'
+  const setTab = (t) => t !== tab && setParams(t === 'Overview' ? {} : { tab: t })
   const [domain, setDomain] = useState(DOMAINS[0].slug)
   return (
     <div className="page narrow">

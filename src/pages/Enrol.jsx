@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../supabase'
 import { DOMAINS, FEES, FEE_NOTE } from '../data'
 import { showDate } from '../util'
+import { toast } from '../ui'
 
 const loadCheckout = () => new Promise((resolve, reject) => {
   if (window.Razorpay) return resolve()
@@ -27,7 +28,9 @@ async function call(name, body) {
 export function Enrol() {
   const { profile } = useAuth()
   const [batches, setBatches] = useState(null)
-  const [form, setForm] = useState({ domain: DOMAINS[0].slug, batch: '', weeks: 4, name: profile.full_name, coupon: '', accepted: false })
+  const navigate = useNavigate()
+  const wanted = useSearchParams()[0].get('domain')
+  const [form, setForm] = useState({ domain: DOMAINS.find((d) => d.slug === wanted)?.slug ?? DOMAINS[0].slug, batch: '', weeks: 4, name: profile.full_name, coupon: '', accepted: false })
   const [applied, setApplied] = useState('')
   const [price, setPrice] = useState(null)
   const [state, setState] = useState({ busy: false, error: '', result: '' })
@@ -72,6 +75,10 @@ export function Enrol() {
         handler: async (response) => {
           try {
             const { status } = await call('verify-payment', response)
+            if (status === 'paid') {
+              toast('Payment received. You are enrolled.')
+              return navigate('/dashboard', { replace: true })
+            }
             setState({ busy: false, error: '', result: status })
           } catch {
             setState({ busy: false, error: '', result: 'processing' })
@@ -86,14 +93,13 @@ export function Enrol() {
 
   if (state.result) {
     const text = {
-      paid: 'You are enrolled. Your receipt and joining letter are on your dashboard and in your email.',
       processing: 'Your payment is being confirmed. Check your dashboard in a few minutes. Do not pay again.',
       flagged: 'We received your payment but could not enrol you. We will refund it or move you. Do not pay again.',
     }[state.result] ?? 'Check your dashboard.'
     return <div className="page narrow"><h1>Payment</h1><p>{text}</p><Link to="/dashboard" className="btn">Go to dashboard</Link></div>
   }
   if (!(profile.phone && profile.college)) {
-    return <div className="page form"><h1>Enrol</h1><p>Complete your profile first.</p><Link to="/profile" className="btn">Complete profile</Link></div>
+    return <div className="page form"><h1>Enrol</h1><p>Complete your profile first.</p><Link to="/profile" state={{ from: `/enrol${wanted ? `?domain=${wanted}` : ''}` }} className="btn">Complete profile</Link></div>
   }
   return (
     <div className="page form">
@@ -110,6 +116,9 @@ export function Enrol() {
             </option>
           ))}
         </select></label>
+        {batches !== null && !chosen && (
+          <p className="notice">No batch is open for this domain right now. Please choose another domain or check again later.</p>
+        )}
         <label>Duration<select value={form.weeks} onChange={set('weeks')}>
           {FEES.map(([w, a]) => <option key={w} value={w}>{w} weeks · ₹{a}</option>)}
         </select></label>

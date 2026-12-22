@@ -2,36 +2,44 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { DOMAINS, FEES } from '../data'
 import { showDate } from '../util'
+import { Loading, toast, useBusy } from '../ui'
 
 const values = (e) => { e.preventDefault(); return new FormData(e.target) }
-const Message = ({ m }) => m && <p className={m.error ? 'error' : 'ok'} role="status">{m.error ?? m.ok}</p>
+const Message = ({ m }) => m?.error && <p className="error" role="alert">{m.error}</p>
 
 export function Batches() {
-  const [list, setList] = useState([])
+  const [list, setList] = useState(null)
   const [message, setMessage] = useState(null)
+  const [busy, once] = useBusy()
   const load = () => supabase.from('batches').select('id, start_date, registration_closes, batch_domains(domain_slug, seats)')
     .order('start_date', { ascending: false }).then(({ data }) => setList(data ?? []))
   useEffect(() => { load() }, [])
 
-  const create = async (e) => {
+  const create = (e) => {
+    const form = e.target
     const v = values(e)
+    once(async () => {
     const { error } = await supabase.rpc('create_batch', {
       p_start: v.get('start'), p_closes: v.get('closes'), p_domains: v.getAll('domain'), p_seats: Number(v.get('seats')),
     })
-    setMessage(error ? { error: error.message } : { ok: 'Batch created.' })
-    load()
+    setMessage(error ? { error: error.message } : null)
+    if (!error) { toast('Batch created.'); form.reset() }
+    await load()
+    })
   }
   const remove = async (b) => {
     if (!confirm(`Delete the batch starting ${showDate(b.start_date)}?`)) return
     const { error } = await supabase.from('batches').delete().eq('id', b.id)
-    setMessage(error ? { error: 'This batch has enrolments, so it cannot be deleted.' } : { ok: 'Batch deleted.' })
+    if (error) toast('This batch has enrolments, so it cannot be deleted.', 'error')
+    else toast('Batch deleted.')
     load()
   }
   return (
     <section>
       <h2>Batches</h2>
-      {list.length === 0 && <p className="muted">No batches yet.</p>}
-      {list.map((b) => (
+      {list === null && <Loading />}
+      {list?.length === 0 && <p className="muted">No batches yet.</p>}
+      {list?.map((b) => (
         <div className="row" key={b.id}>
           <b>{showDate(b.start_date)}</b>
           <span>Closes {showDate(b.registration_closes)} · {b.batch_domains.map((d) =>
@@ -47,43 +55,48 @@ export function Batches() {
         </fieldset>
         <label>Seats per domain<input type="number" name="seats" min="1" defaultValue="60" required /></label>
         <Message m={message} />
-        <button className="btn">Create batch</button>
+        <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create batch'}</button>
       </form>
     </section>
   )
 }
 
 export function Coupons() {
-  const [list, setList] = useState([])
+  const [list, setList] = useState(null)
   const [batches, setBatches] = useState([])
   const [message, setMessage] = useState(null)
+  const [busy, once] = useBusy()
   const load = () => {
     supabase.from('coupons').select('*').order('created_at', { ascending: false }).then(({ data }) => setList(data ?? []))
     supabase.from('batches').select('id, start_date').order('start_date').then(({ data }) => setBatches(data ?? []))
   }
   useEffect(() => { load() }, [])
 
-  const create = async (e) => {
+  const create = (e) => {
     const form = e.target
     const v = Object.fromEntries(values(e))
+    once(async () => {
     const { error } = await supabase.from('coupons').insert({
       code: v.code.trim().toUpperCase(), percent: Number(v.percent), starts_on: v.starts_on, expires_on: v.expires_on,
       max_uses: Number(v.max_uses), domain_slug: v.domain_slug || null,
       weeks: v.weeks ? Number(v.weeks) : null, batch_id: v.batch_id ? Number(v.batch_id) : null,
     })
-    setMessage(error ? { error: error.code === '23505' ? 'That code already exists.' : error.message } : { ok: 'Coupon created.' })
-    if (!error) form.reset()
+    setMessage(error ? { error: error.code === '23505' ? 'That code already exists.' : error.message } : null)
+    if (!error) { toast('Coupon created.'); form.reset() }
     load()
+    })
   }
   const toggle = async (c) => {
     const { error } = await supabase.from('coupons').update({ active: !c.active }).eq('id', c.id)
-    if (error) setMessage({ error: error.message })
+    if (error) toast(error.message, 'error')
+    else toast(`${c.code} switched ${c.active ? 'off' : 'on'}.`)
     load()
   }
   return (
     <section>
       <h2>Coupons</h2>
-      {list.map((c) => (
+      {list === null && <Loading />}
+      {list?.map((c) => (
         <div className="row" key={c.id}>
           <b>{c.code}</b>
           <span>{c.percent}% off · {showDate(c.starts_on)} to {showDate(c.expires_on)} · {c.max_uses} uses · {c.active ? 'on' : 'off'}</span>
@@ -100,7 +113,7 @@ export function Coupons() {
         <label>Duration<select name="weeks"><option value="">Any</option>{FEES.map(([w]) => <option key={w} value={w}>{w} weeks</option>)}</select></label>
         <label>Batch<select name="batch_id"><option value="">Any</option>{batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}</select></label>
         <Message m={message} />
-        <button className="btn">Create coupon</button>
+        <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create coupon'}</button>
       </form>
     </section>
   )

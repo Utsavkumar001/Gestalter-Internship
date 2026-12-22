@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { showDate } from '../util'
+import { toast, useBusy } from '../ui'
 
 const STATUS = { submitted: 'Submitted', under_review: 'Under review', done: 'Done', redo: 'Redo' }
 
@@ -36,11 +37,14 @@ function Quiz({ enrolment, item }) {
 function Task({ enrolment, item, reload }) {
   const [url, setUrl] = useState(item.github_url ?? '')
   const [error, setError] = useState('')
-  const send = async (e) => {
+  const [busy, once] = useBusy()
+  const send = (e) => {
     e.preventDefault()
-    const { error } = await supabase.rpc('submit_work', { p_enrolment: enrolment, p_item: item.item_id, p_url: url.trim() })
-    setError(error?.message ?? '')
-    if (!error) reload()
+    once(async () => {
+      const { error } = await supabase.rpc('submit_work', { p_enrolment: enrolment, p_item: item.item_id, p_url: url.trim() })
+      setError(error?.message ?? '')
+      if (!error) { toast('Work submitted. You will see the review here.'); await reload() }
+    })
   }
   return (
     <>
@@ -52,7 +56,7 @@ function Task({ enrolment, item, reload }) {
           <form onSubmit={send}>
             <label>GitHub link<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/name/project" required /></label>
             {error && <p className="error">{error}</p>}
-            <button className="btn outline">{item.status ? 'Resubmit' : 'Submit'}</button>
+            <button className="btn outline" disabled={busy}>{busy ? 'Sending…' : item.status ? 'Resubmit' : 'Submit'}</button>
           </form>
         )}
     </>
@@ -65,22 +69,24 @@ export function Learn() {
   const [doubts, setDoubts] = useState([])
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [busy, once] = useBusy()
   const load = () => {
     supabase.rpc('my_plan', { p_enrolment: id }).then(({ data, error }) => { setPlan(data ?? []); setError(error?.message ?? '') })
     supabase.from('doubts').select('*').eq('enrolment_id', id).order('created_at').then(({ data }) => setDoubts(data ?? []))
   }
   useEffect(() => { load() }, [id])
 
-  const ask = async (e) => {
+  const ask = (e) => {
     e.preventDefault()
-    const { error } = await supabase.from('doubts').insert({ enrolment_id: id, message: message.trim() })
-    setError(error?.message ?? '')
-    if (!error) { setMessage(''); load() }
+    once(async () => {
+      const { error } = await supabase.from('doubts').insert({ enrolment_id: id, message: message.trim() })
+      if (error) return toast(error.message, 'error')
+      toast('Your doubt is sent.'); setMessage(''); load()
+    })
   }
   if (!plan) return <p className="page">Loading…</p>
   return (
     <div className="page narrow">
-      <p><Link to="/dashboard">← Dashboard</Link></p>
       <h1>Your weekly plan</h1>
       {error && <p className="error">{error}</p>}
       {plan.length === 0 && <p className="muted">Content has not been added yet.</p>}
@@ -103,7 +109,7 @@ export function Learn() {
       ))}
       <form onSubmit={ask}>
         <label>Ask your doubt<textarea value={message} onChange={(e) => setMessage(e.target.value)} required minLength={3} maxLength={2000} rows={3} /></label>
-        <button className="btn outline">Send</button>
+        <button className="btn outline" disabled={busy}>Send</button>
       </form>
     </div>
   )
