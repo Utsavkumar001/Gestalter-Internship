@@ -193,3 +193,9 @@ export function Back() {
   const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))
   return <div className="backlink noprint"><button type="button" className="lk" onClick={back}>Back</button></div>
 }
+
+// text typed by an admin, with web addresses made clickable
+export function Linked({ text }) {
+  return String(text ?? '').split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'])/).map((part, i) =>
+    i % 2 ? <a className="lk" key={i} href={part} target="_blank" rel="noreferrer">{part}</a> : part)
+}

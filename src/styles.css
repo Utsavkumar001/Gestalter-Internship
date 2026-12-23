@@ -216,6 +216,9 @@ html.dk .joinbar{background:#171e30;border-color:#2c344b}
 label.ch{display:flex;gap:10px;align-items:center;padding:13px 14px;border-radius:11px;cursor:pointer;border:2px solid #e2dfd8;background:linear-gradient(#fff,#f7f6f3)}
 .step-mark{width:30px;height:30px;border-radius:9px;flex:none;display:grid;place-items:center;font-weight:600;background:#e9e7e1}
 .step-mark.now{background:#fb923c;color:#101728}.step-mark.ok{background:#17693a;color:#fff}
+/* the whole week row opens that week */
+.tl li{position:relative;scroll-margin-top:90px}.tl li>span>a{color:inherit;text-decoration:none}.tl li>span>a::after{content:'';position:absolute;inset:0;border-radius:12px}.tl li.lock:hover{transform:none}
+article[id^=week-]{scroll-margin-top:90px}
 .body-text{white-space:pre-wrap;margin-top:8px;overflow-wrap:anywhere}
 a.lk{display:inline-block}
 .break{overflow-wrap:anywhere}
@@ -239,7 +242,16 @@ html.dk .notes a{border-color:#2c344b}
 .sheet-sign p{width:200px;border-top:1px solid #101728;padding-top:8px}.signature{display:block;max-height:60px;max-width:200px}
 .sheet-qr{text-align:right}.sheet-qr img{width:96px;height:96px}
 html.dk .sheet .brand svg,html.dk .sheet svg{outline:0}
-@media(max-width:700px){.sheet{padding:30px 20px;min-height:0}.sheet h1{font-size:27px}.sheet h2{font-size:30px}.sheet-foot{flex-direction:column;align-items:center;text-align:center}.sheet-qr{text-align:center}.backlink{padding:14px 16px 0}}
+/* joining letter and receipt */
+.sheet.paper{max-width:794px;min-height:1080px}
+.sheet.paper h1{font-size:34px;margin:30px 0 34px}.sheet.paper h3{margin-top:28px}
+.sheet.paper>p+p{margin-top:14px}.paper-to{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px}
+.paper-to{margin-bottom:26px}.paper-sign{margin-top:34px}
+.sheet.paper>.paper-foot{margin-top:auto;padding-top:24px;font-size:13px}
+.rc{width:100%;border-collapse:collapse;margin-top:8px}.rc td{padding:10px 0;border-bottom:1px solid #d8d6d0;vertical-align:top;overflow-wrap:anywhere}
+.rc td+td{text-align:right;padding-left:14px}.rc.info td+td{text-align:left}.rc.info td:first-child{width:38%;color:#5b6172}.rc span{color:#5b6172}
+.rc+.rc{margin-top:28px}.rc+p{margin-top:28px}.rc .total td{font-weight:600;font-size:17px;border-bottom-color:#101728}
+@media(max-width:700px){.sheet.paper{min-height:0}.sheet{padding:30px 20px;min-height:0}.sheet h1{font-size:27px}.sheet h2{font-size:30px}.sheet-foot{flex-direction:column;align-items:center;text-align:center}.sheet-qr{text-align:center}.backlink{padding:14px 16px 0}}
 @media print{
   header,footer,.noprint,.toasts,.notes,.conf,.backlink{display:none!important}
   body,html.dk body{background:#fff;color:#101728}
@@ -249,8 +261,7 @@ html.dk .sheet .brand svg,html.dk .sheet svg{outline:0}
   .pg-root,#root{min-height:0!important;display:block}
   .wrap.page{padding:0!important;max-width:none}
   .view{animation:none}
-  body:has(.printing) .surf:not(.printing),body:has(.printing) h1.pg,body:has(.printing) .greet{display:none!important}
-  .printing{box-shadow:none;background:#fff!important;color:#101728!important}
+  .sheet.paper{box-sizing:border-box;min-height:0;height:279mm;padding:56px 60px}
 }
 
 html.dk .sw a.on{color:#fff}html.dk .foot p,html.dk .foot p a{color:inherit}

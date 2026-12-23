@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../supabase'
 import { dueText, showDate, todayIST } from '../util'
-import { Btn, PageLoading, Saved, toast, useBusy, useDraft } from '../ui'
+import { Btn, Linked, PageLoading, Saved, toast, useBusy, useDraft } from '../ui'
 
 const STATUS = { submitted: 'Submitted', under_review: 'Under review', done: 'Done', redo: 'Redo' }
 const KIND = { lesson: 'lesson', assignment: 'assignment', mini: 'mini project', final: 'final project' }
@@ -60,7 +60,7 @@ function Task({ enrolment, item, reload }) {
           {late && item.status !== 'redo' && <span className="mu" style={{ fontSize: 13 }}>Accepted until {showDate(item.accept_until)}</span>}
         </p>
       )}
-      {item.comment && <p className="break" style={{ margin: '8px 0 14px' }}><b>Comment:</b> {item.comment}</p>}
+      {item.comment && <p className="break" style={{ margin: '8px 0 14px' }}><b>Comment:</b> <Linked text={item.comment} /></p>}
       {item.status === 'done' || item.closed ? (
         <>
           {item.github_url && <p><a className="lk break" href={item.github_url} target="_blank" rel="noreferrer">{item.github_url}</a></p>}
@@ -91,6 +91,10 @@ export function Learn() {
     return supabase.rpc('my_plan', { p_enrolment: id }).then(({ data, error }) => { setPlan(data ?? []); setError(error?.message ?? '') })
   }
   useEffect(() => { load() }, [id])
+  // coming from a week on the dashboard: go to that week once the plan has loaded
+  const { hash } = useLocation()
+  const ready = Boolean(plan)
+  useEffect(() => { if (ready && hash) document.getElementById(hash.slice(1))?.scrollIntoView() }, [ready, hash])
 
   const ask = (e) => {
     e.preventDefault()
@@ -109,12 +113,13 @@ export function Learn() {
           {error && <p className="err">{error}</p>}
           {plan.length === 0 && <div className="surf pad"><p className="mu">Content has not been added yet.</p></div>}
           {plan.map((item, i) => (
-            <article className={`surf pad${item.closed && item.status !== 'done' ? ' closed' : ''}${i ? ' gap' : ''}`} key={item.item_id}>
+            <article className={`surf pad${item.closed && item.status !== 'done' ? ' closed' : ''}${i ? ' gap' : ''}`} key={item.item_id}
+              id={plan.findIndex((x) => x.week === item.week) === i ? `week-${item.week}` : undefined}>
               <p className="mu" style={{ fontSize: 14 }}>{item.kind === 'final' ? 'Final project' : <>Week {item.week}, {KIND[item.kind]}</>}</p>
               <h3>{item.title}</h3>
               {!item.unlocked ? <p className="mu" style={{ marginTop: 6 }}>Opens on {showDate(item.unlocks_on)}{item.kind === 'final' && ' (your last week)'}</p> : (
                 <>
-                  {item.body && <p className="mu body-text">{item.body}</p>}
+                  {item.body && <p className="mu body-text"><Linked text={item.body} /></p>}
                   {item.has_quiz && <Quiz enrolment={id} item={item.item_id} />}
                   {item.kind !== 'lesson' && <Task enrolment={id} item={item} reload={load} />}
                 </>
@@ -127,7 +132,7 @@ export function Learn() {
             <h3>Need help?</h3>
             {doubts.map((d) => (
               <div className="row" key={d.id}>
-                <div className="break"><p>{d.message}</p><p className="mu" style={{ fontSize: 14 }}>{d.answer ? `Reply: ${d.answer}` : 'Waiting for a reply'}</p></div>
+                <div className="break"><p>{d.message}</p><p className="mu" style={{ fontSize: 14 }}>{d.answer ? <>Reply: <Linked text={d.answer} /></> : 'Waiting for a reply'}</p></div>
               </div>
             ))}
             <form onSubmit={ask}>

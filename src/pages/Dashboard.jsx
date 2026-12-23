@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
-import { PageLoading } from '../ui'
+import { Linked, PageLoading } from '../ui'
 import { supabase } from '../supabase'
 import { addWeeks, daysUntil, domainName, dueText, shortDate, showDate, todayIST } from '../util'
 
@@ -38,13 +38,14 @@ function Internship({ e }) {
     supabase.from('documents').select('code, type, status').eq('enrolment_id', e.id).then(({ data }) => setDocs(data ?? []))
   }, [e.id])
   const tasks = (plan ?? []).filter((i) => i.kind !== 'lesson')
-  const done = tasks.filter((i) => i.status === 'done').length
+  // counted the same way as the admin screens and the certificate rule: final project apart
+  const assignments = tasks.filter((i) => i.kind !== 'final')
+  const done = assignments.filter((i) => i.status === 'done').length
+  const final = tasks.find((i) => i.kind === 'final')
+  const finalState = final && ({ submitted: 'Sent for review', under_review: 'Under review', done: 'Done', redo: 'Redo' }[final.status]
+    ?? (!final.unlocked ? `Opens ${shortDate(final.unlocks_on)}` : final.closed ? 'Closed' : 'Not submitted'))
   const next = tasks.filter((i) => i.status !== 'done' && i.due_on >= todayIST()).sort((x, y) => x.due_on.localeCompare(y.due_on))[0]
   const left = daysUntil(addWeeks(start, e.weeks))
-  const print = (ev) => {
-    const card = ev.currentTarget.closest('.surf')
-    card.classList.add('printing'); window.print(); card.classList.remove('printing')
-  }
   return (
     <>
       <div className="surf pad noprint">
@@ -52,8 +53,9 @@ function Internship({ e }) {
           <h2>{domain}</h2>
           <span className="mu">{todayIST() < start ? `Starts ${showDate(start)}` : left > 0 ? `${left} days left` : 'Duration over'}</span>
         </div>
-        <p style={{ margin: '18px 0 8px' }}>{done} of {tasks.length} tasks done</p>
-        <div className="bartrack"><div style={{ width: `${tasks.length ? (done / tasks.length) * 100 : 0}%` }} /></div>
+        <p style={{ margin: '18px 0 8px' }}>{done} of {assignments.length} assignments done</p>
+        <div className="bartrack"><div style={{ width: `${assignments.length ? (done / assignments.length) * 100 : 0}%` }} /></div>
+        {final && <p style={{ marginTop: 10 }}>Final project: <b>{finalState}</b></p>}
         {next && (
           <>
             <p className="mu" style={{ marginTop: 10, fontSize: 14 }}>Next deadline: <b>{next.title}</b>, {showDate(next.due_on)}</p>
@@ -61,6 +63,9 @@ function Internship({ e }) {
           </>
         )}
         <div style={{ marginTop: 20 }}><Link to={`/learn/${e.id}`} className="btn">Open weekly plan</Link></div>
+        {[['joining-letter', 'Joining letter'], ['receipt', 'Receipt']].map(([path, label]) => (
+          <p key={path} style={{ marginTop: 14 }}>{label}: <Link className="lk" to={`/${path}/${e.id}`}>View and download</Link></p>
+        ))}
         {docs.map((d) => (
           <p key={d.code} style={{ marginTop: 14 }}>{d.type === 'lor' ? 'Letter of Recommendation' : 'Certificate'}: {d.status === 'valid'
             ? <Link className="lk" to={`/document/${d.code}`}>View and download</Link> : <b>{d.status === 'hold' ? 'on hold' : 'revoked'}</b>}</p>
@@ -74,7 +79,8 @@ function Internship({ e }) {
             {weeks(e, start, plan).map((w) => (
               <li key={w.n} className={w.state}>
                 <i>{w.n}</i>
-                <span>{w.title}{w.focus ? `: ${w.focus.title}` : ''}{w.now && <><br /><small className="mu">This week</small></>}</span>
+                <span>{w.state === 'lock' ? w.title : <Link to={`/learn/${e.id}#week-${w.n}`}>{w.title}{w.focus ? `: ${w.focus.title}` : ''}</Link>}
+                  {w.now && <><br /><small className="mu">This week</small></>}</span>
                 <em>{w.label}</em>
               </li>
             ))}
@@ -82,14 +88,6 @@ function Internship({ e }) {
         </div>
       )}
 
-      <div className="surf pad gap">
-        <h3>Joining letter and receipt</h3>
-        <p style={{ marginTop: 8 }}>{e.name_on_certificate} is enrolled in the <b>{domain}</b> unpaid internship for {e.weeks} weeks,
-          from {showDate(start)} to {showDate(addWeeks(start, e.weeks))}.</p>
-        <p className="mu break" style={{ marginTop: 8 }}>Commitment fee paid: ₹{e.amount_inr}. Payment ID: {e.razorpay_payment_id}.</p>
-        <p className="mu">Gestalter Studio</p>
-        <button type="button" className="lk noprint" onClick={print}>Print or save as PDF</button>
-      </div>
     </>
   )
 }
@@ -156,12 +154,12 @@ export function Dashboard() {
           <div className="surf pad">
             <h3>Batches open now</h3>
             {open.length === 0 && <p className="mu" style={{ marginTop: 8 }}>No batch is open right now.</p>}
-            {open.map((b) => <div className="row" style={{ flexWrap: 'nowrap', gap: 8 }} key={b.domain_slug}><b>{domainName(b.domain_slug)}</b><span className="mu">Starts {showDate(b.start_date)}</span></div>)}
+            {open.map((b) => <div className="row" style={{ flexWrap: 'nowrap', gap: 8 }} key={b.domain_slug}><b>{domainName(b.domain_slug)}</b><span className="mu" style={{ whiteSpace: 'nowrap' }}>Starts {showDate(b.start_date)}</span></div>)}
           </div>
           {news.length > 0 && (
             <div className="surf pad gap">
               <h3>Announcements</h3>
-              {news.map((n) => <p key={n.id} className="mu body-text">{n.body}</p>)}
+              {news.map((n) => <p key={n.id} className="mu body-text"><Linked text={n.body} /></p>)}
             </div>
           )}
           <div className="surf pad gap">

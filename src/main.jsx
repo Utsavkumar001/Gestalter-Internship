@@ -11,6 +11,7 @@ import { Dashboard } from './pages/Dashboard'
 import { Enrol } from './pages/Enrol'
 import { Learn } from './pages/Learn'
 import { DocumentPage, Verify } from './pages/Documents'
+import { JoiningLetter, Receipt } from './pages/Records'
 import { Back, Toaster, clearAllDrafts, toast } from './ui'
 import { Footer, Header } from './header'
 import './styles.css'
@@ -64,6 +65,8 @@ function Layout() {
           <Route path="/dashboard" element={<Guard role="student"><Dashboard /></Guard>} />
           <Route path="/enrol" element={<Guard role="student"><Enrol /></Guard>} />
           <Route path="/learn/:id" element={<Guard role="student"><Learn /></Guard>} />
+          <Route path="/joining-letter/:id" element={<Guard role="student"><JoiningLetter /></Guard>} />
+          <Route path="/receipt/:id" element={<Guard role="student"><Receipt /></Guard>} />
           <Route path="/verify" element={<Verify />} />
           <Route path="/verify/:code" element={<Verify />} />
           <Route path="/document/:code" element={<Guard><DocumentPage /></Guard>} />

@@ -55,7 +55,7 @@ export async function signatureOk(secret: string, message: string, signature: st
 
 const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
-// one email with both the receipt and the joining letter
+// a short note; the joining letter and receipt are downloaded from the dashboard
 export async function sendJoiningEmail(orderId: string) {
   const filter = `enrolments?razorpay_order_id=eq.${encodeURIComponent(orderId)}&status=eq.paid`
   // claim first, so the checkout and the webhook cannot both send it
@@ -64,8 +64,7 @@ export async function sendJoiningEmail(orderId: string) {
   })
   if (!claimed?.length) return
   try {
-    const [e] = await db(`${filter}&select=*,profiles(email),batch_domains(batches(start_date),domains(name))`, null)
-    const start = e.batch_domains.batches.start_date
+    const [e] = await db(`${filter}&select=*,profiles(email),batch_domains(domains(name))`, null)
     const domain = e.batch_domains.domains.name
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
@@ -74,11 +73,9 @@ export async function sendJoiningEmail(orderId: string) {
         sender: { name: 'Gestalter Internships', email: env('MAIL_FROM') },
         to: [{ email: e.profiles.email, name: e.name_on_certificate }],
         subject: `You are enrolled: ${domain} internship`,
-        htmlContent: `<h2>Joining letter</h2>
-<p>Dear ${esc(e.name_on_certificate)},</p>
-<p>You are enrolled in the <b>${esc(domain)}</b> unpaid internship for <b>${e.weeks} weeks</b>, starting on <b>${esc(start)}</b>.</p>
-<h2>Receipt</h2>
-<p>Commitment fee paid: ₹${e.amount_inr} (non-refundable)<br>Payment ID: ${esc(e.razorpay_payment_id)}</p>
+        htmlContent: `<p>Dear ${esc(e.name_on_certificate)},</p>
+<p>You're enrolled, see your dashboard.</p>
+<p><a href="https://internships.gestalter.online/dashboard">https://internships.gestalter.online/dashboard</a></p>
 <p>Gestalter Studio</p>`,
       }),
     })
