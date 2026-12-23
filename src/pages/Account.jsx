@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { googleEnabled, supabase } from '../supabase'
-import { toast } from '../ui'
+import { Btn, Password, toast } from '../ui'
 import { homeFor, useAuth } from '../auth'
 
 function useSubmit(action) {
@@ -17,15 +17,19 @@ function useSubmit(action) {
 }
 
 const Box = ({ title, children }) => (
-  <div className="page form">
-    <h1>{title}</h1>
-    {supabase ? children : <p className="notice">Accounts are not connected yet. Add the Supabase values to .env.</p>}
+  <div className="wrap page w500">
+    <div className="surf pad" style={{ padding: 36 }}>
+      <h1 className="pg">{title}</h1>
+      <div className="stack" style={{ marginTop: 24 }}>
+        {supabase ? children : <p className="note">Accounts are not connected yet. Add the Supabase values to .env.</p>}
+      </div>
+    </div>
   </div>
 )
 
-const Field = ({ label, ...props }) => <label>{label}<input required {...props} /></label>
+const Field = ({ label, ...props }) => <label className="fld">{label}<input required {...props} /></label>
 const Messages = ({ error, done }) => (
-  <>{error && <p className="error" role="alert">{error}</p>}{done && <p className="ok" role="status">{done}</p>}</>
+  <>{error && <p className="err" role="alert">{error}</p>}{done && <p className="good" role="status">{done}</p>}</>
 )
 const google = () => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/login` } })
 
@@ -33,16 +37,16 @@ const google = () => supabase.auth.signInWithOAuth({ provider: 'google', options
 function Google() {
   const [on, setOn] = useState(false)
   useEffect(() => { googleEnabled().then(setOn) }, [])
-  return on && <button type="button" className="btn outline" onClick={google}>Continue with Google</button>
+  return on && <button type="button" className="btn lt" onClick={google}>Continue with Google</button>
 }
 
 // replaces a form once its email has gone out
 const CheckEmail = ({ email, text, again }) => (
   <Box title="Check your email">
-    <p>{text} <b>{email}</b>.</p>
-    <p className="muted">It can take a minute. Look in your spam folder too.</p>
+    <p className="break">{text} <b>{email}</b>.</p>
+    <p className="mu" style={{ fontSize: 14 }}>It can take a minute. Look in your spam folder too.</p>
     <Link to="/login" className="btn">Go to log in</Link>
-    <p><button className="link" onClick={again}>Use a different email</button></p>
+    <p><button type="button" className="lk" onClick={again}>Use a different email</button></p>
   </Box>
 )
 
@@ -62,13 +66,13 @@ export function Login() {
   return redirect || (
     <Box title="Log in">
       <Google />
-      <form onSubmit={f.submit}>
+      <form className="stack" onSubmit={f.submit}>
         <Field label="Email" name="email" type="email" autoComplete="email" />
-        <Field label="Password" name="password" type="password" autoComplete="current-password" />
+        <Password label="Password" name="password" autoComplete="current-password" />
         <Messages {...f} />
-        <button className="btn" disabled={f.busy}>Log in</button>
+        <Btn type="submit" busy={f.busy}>Log in</Btn>
       </form>
-      <p><Link to="/forgot-password">Forgot password?</Link> · <Link to="/signup">Create an account</Link></p>
+      <div className="row" style={{ padding: 0, border: 0 }}><Link className="lk" to="/forgot-password">Forgot password?</Link><Link className="lk" to="/signup">Create an account</Link></div>
     </Box>
   )
 }
@@ -88,14 +92,14 @@ export function Signup() {
   return (
     <Box title="Sign up">
       <Google />
-      <form onSubmit={f.submit}>
+      <form className="stack" onSubmit={f.submit}>
         <Field label="Full name (as it should appear on your certificate)" name="full_name" autoComplete="name" />
         <Field label="Email" name="email" type="email" autoComplete="email" />
-        <Field label="Password (at least 8 characters)" name="password" type="password" minLength={8} autoComplete="new-password" />
+        <Password label="Password (at least 8 characters)" name="password" minLength={8} autoComplete="new-password" />
         <Messages {...f} />
-        <button className="btn" disabled={f.busy}>{f.busy ? 'Creating your account…' : 'Sign up'}</button>
+        <Btn type="submit" busy={f.busy}>Sign up</Btn>
       </form>
-      <p>Already registered? <Link to="/login">Log in</Link></p>
+      <p style={{ fontSize: 14 }}>Already registered? <Link className="lk" to="/login">Log in</Link></p>
     </Box>
   )
 }
@@ -110,10 +114,10 @@ export function Forgot() {
   if (sentTo) return <CheckEmail email={sentTo} text="If an account exists, a reset link is on its way to" again={() => setSentTo('')} />
   return (
     <Box title="Reset password">
-      <form onSubmit={f.submit}>
+      <form className="stack" onSubmit={f.submit}>
         <Field label="Email" name="email" type="email" />
         <Messages {...f} />
-        <button className="btn" disabled={f.busy}>{f.busy ? 'Sending…' : 'Send reset link'}</button>
+        <Btn type="submit" busy={f.busy}>Send reset link</Btn>
       </form>
     </Box>
   )
@@ -130,12 +134,12 @@ export function Reset() {
   return (
     <Box title="Set a new password">
       {session ? (
-        <form onSubmit={f.submit}>
-          <Field label="New password" name="password" type="password" minLength={8} autoComplete="new-password" />
+        <form className="stack" onSubmit={f.submit}>
+          <Password label="New password" name="password" minLength={8} autoComplete="new-password" />
           <Messages {...f} />
-          <button className="btn" disabled={f.busy}>{f.busy ? 'Saving…' : 'Save'}</button>
+          <Btn type="submit" busy={f.busy}>Save</Btn>
         </form>
-      ) : <p>Open this page from the link in your email. <Link to="/forgot-password">Send a new link</Link></p>}
+      ) : <p>Open this page from the link in your email. <Link className="lk" to="/forgot-password">Send a new link</Link></p>}
     </Box>
   )
 }

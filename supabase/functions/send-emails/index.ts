@@ -7,10 +7,18 @@ const DAILY = 250
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return preflight()
   try {
-    const token = req.headers.get('Authorization')?.replace('Bearer ', '')
-    if (!token) return reply({ error: 'Please log in' }, 401)
-    // runs with the caller's rights, so anyone but the main admin is refused here
-    const queued = await db('rpc/queue_reminders', token, { method: 'POST', body: '{}' })
+    // the daily schedule sends a shared secret; the admin button sends the admin's login
+    const secret = req.headers.get('x-cron-secret')
+    let queued: number
+    if (secret) {
+      if (secret !== env('CRON_SECRET')) return reply({ error: 'Not allowed' }, 401)
+      queued = await db('rpc/queue_due_soon', null, { method: 'POST', body: '{}' })
+    } else {
+      const token = req.headers.get('Authorization')?.replace('Bearer ', '')
+      if (!token) return reply({ error: 'Please log in' }, 401)
+      // runs with the caller's rights, so anyone but the main admin is refused here
+      queued = await db('rpc/queue_reminders', token, { method: 'POST', body: '{}' })
+    }
     const since = new Date(Date.now() - 86400000).toISOString()
     const already = await db(`email_queue?select=id&sent_at=gte.${since}`, null)
     const room = Math.max(DAILY - already.length, 0)

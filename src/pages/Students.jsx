@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { DOMAINS } from '../data'
 import { domainName, downloadCSV, showDate, todayIST } from '../util'
-import { Loading, toast, useBusy } from '../ui'
+import { Btn, DraftForm, Loading, clearDraft, party, toast, useBusy } from '../ui'
 
 function useStudents() {
   const [students, setStudents] = useState([])
@@ -25,13 +25,26 @@ export function Overview() {
     setPending((data ?? []).filter((r) => r.status === 'submitted' || r.status === 'under_review').length)) }, [])
   const paid = students.filter((s) => s.status === 'paid')
   const tiles = [['Enrolled', paid.length], ['Waiting for review', pending], ['Fees received', `₹${students.reduce((n, s) => n + s.amount_inr, 0)}`], ['Inactive', paid.filter((s) => s.inactive).length]]
+  const upcoming = batches.filter((b) => b.start_date >= todayIST())
   return (
     <section>
-      <div className="cards">{tiles.map(([k, v]) => <div className="card" key={k}><p className="muted">{k}</p><h2>{v}</h2></div>)}</div>
-      <h2>Seats in open and upcoming batches</h2>
-      {batches.filter((b) => b.start_date >= todayIST()).map((b) => (
-        <div className="row" key={b.id}><b>{showDate(b.start_date)}</b><span>{b.batch_domains.map((d) =>
-          `${domainName(d.domain_slug)}: ${paid.filter((s) => s.batch_id === b.id && s.domain_slug === d.domain_slug).length}/${d.seats}`).join(' · ')}</span></div>
+      <div className="surf pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 24 }}>
+        {tiles.map(([k, v]) => <div key={k}><p className="mu" style={{ fontSize: 14 }}>{k}</p><p className="disp" style={{ fontSize: 34 }}>{v}</p></div>)}
+      </div>
+      {upcoming.length === 0 && <div className="surf pad gap"><p className="mu">No open or upcoming batch.</p></div>}
+      {upcoming.map((b) => (
+        <div className="surf pad gap" key={b.id}>
+          <h3>Seats in the batch starting {showDate(b.start_date)}</h3>
+          {b.batch_domains.map((d) => {
+            const n = paid.filter((s) => s.batch_id === b.id && s.domain_slug === d.domain_slug).length
+            return (
+              <div className="row" style={{ display: 'block' }} key={d.domain_slug}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><b>{domainName(d.domain_slug)}</b><span className="mu">{n} of {d.seats}</span></div>
+                <div className="bartrack"><div style={{ width: `${Math.min(100, (n / d.seats) * 100)}%` }} /></div>
+              </div>
+            )
+          })}
+        </div>
       ))}
     </section>
   )
@@ -80,39 +93,57 @@ export function StudentList() {
     return all
   }, {}))
 
+  const STATE = { paid: 'Enrolled', flagged: 'Paid, not enrolled', removed: 'Removed' }
   return (
     <section>
-      <div className="filters">
-        <input placeholder="Search name, email, phone, college" value={f.text} onChange={set('text')} />
+      <div className="two" style={{ gap: 10 }}>
+        <input placeholder="Search name, email, phone, college" aria-label="Search" value={f.text} onChange={set('text')} />
         <select value={f.batch} onChange={set('batch')} aria-label="Batch"><option value="">All batches</option>{batches.map((b) => <option key={b.id} value={b.id}>{showDate(b.start_date)}</option>)}</select>
         <select value={f.domain} onChange={set('domain')} aria-label="Domain"><option value="">All domains</option>{DOMAINS.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}</select>
         <select value={f.status} onChange={set('status')} aria-label="Status"><option value="">All</option><option value="paid">Enrolled</option><option value="behind">Behind</option><option value="inactive">Inactive</option><option value="flagged">Paid, not enrolled</option><option value="removed">Removed</option></select>
       </div>
-      <p className="actions">
-        <button className="btn outline" onClick={exportAll}>Download for Excel (CSV)</button>
-        <button className="btn outline" disabled={busy} onClick={remind}>Email students who are behind</button>
-      </p>
-      {message && <p role="status">{message}</p>}
-      {loading ? <Loading /> : <p className="muted">{shown.length} students</p>}
-      {shown.map((s) => (
-        <article className="card task" key={s.enrolment_id}>
-          <p><b>{s.student}</b> · {s.email} · {s.phone}<br />
-            <span className="muted">{s.college} · {domainName(s.domain_slug)} · {s.weeks} weeks · {startOf(s.batch_id) && showDate(startOf(s.batch_id))} · {s.done}/{s.total} done{s.behind > 0 && ` · ${s.behind} overdue`}{s.inactive && ' · inactive'}{s.status !== 'paid' && ` · ${s.status}`}</span></p>
-          {s.status !== 'removed' && (
-            <p className="actions">
-              <select value="" onChange={(e) => shift(s, Number(e.target.value))} aria-label="Move to batch">
-                <option value="">Move to batch…</option>
-                {batches.filter((b) => b.id !== s.batch_id && b.batch_domains.some((d) => d.domain_slug === s.domain_slug)).map((b) => <option key={b.id} value={b.id}>{showDate(b.start_date)}</option>)}
-              </select>
-              <button className="link" onClick={() => coupon(s)}>Give coupon</button>
-              {s.status === 'paid' && <button className="link" onClick={() => remove(s)}>Remove</button>}
-            </p>
-          )}
-        </article>
-      ))}
-      <h2>Coupon usage</h2>
-      {usage.length === 0 && <p className="muted">No coupon has been used.</p>}
-      {usage.map((u) => <div className="row" key={u.code}><b>{u.code}</b><span>{u.uses} uses · ₹{u.paid} received</span></div>)}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '14px 0' }}>
+        <button type="button" className="btn lt" onClick={exportAll}>Download for Excel (CSV)</button>
+        <Btn className="lt" busy={busy} onClick={remind}>Email students who are behind</Btn>
+      </div>
+      {message && <p className="note break" role="status" style={{ marginBottom: 14 }}>{message}</p>}
+      {loading ? <div className="surf pad"><Loading /></div> : <p className="mu" style={{ marginBottom: 10 }}>{shown.length} students</p>}
+      {shown.length > 0 && (
+        <div className="surf tw" style={{ overflow: 'auto' }}>
+          <table className="t">
+            <thead><tr><th scope="col" style={{ width: '30%' }}>Student</th><th scope="col" style={{ width: '18%' }}>Domain</th><th scope="col" style={{ width: '13%' }}>Progress</th><th scope="col" style={{ width: '12%' }}>Status</th><th scope="col" style={{ width: '27%' }}>Actions</th></tr></thead>
+            <tbody>
+              {shown.map((s) => (
+                <tr key={s.enrolment_id}>
+                  <td className="break"><b>{s.student}</b><br /><span className="mu">{s.email}<br />{s.phone}, {s.college}</span></td>
+                  <td>{domainName(s.domain_slug)}, {s.weeks} weeks<br /><span className="mu">{startOf(s.batch_id) && showDate(startOf(s.batch_id))}</span></td>
+                  <td>{s.done} of {s.total}{s.behind > 0 && <><br /><span className="err">{s.behind} overdue</span></>}</td>
+                  <td>{s.inactive ? 'Inactive' : STATE[s.status] ?? s.status}</td>
+                  <td>{s.status !== 'removed' && (
+                    <span className="acts">
+                      <select value="" onChange={(e) => shift(s, Number(e.target.value))} aria-label={`Move ${s.student} to another batch`}>
+                        <option value="">Move to batch…</option>
+                        {batches.filter((b) => b.id !== s.batch_id && b.batch_domains.some((d) => d.domain_slug === s.domain_slug)).map((b) => <option key={b.id} value={b.id}>{showDate(b.start_date)}</option>)}
+                      </select>
+                      <button type="button" className="lk" onClick={() => coupon(s)}>Give coupon</button>
+                      {s.status === 'paid' && <button type="button" className="lk" onClick={() => remove(s)}>Remove</button>}
+                    </span>
+                  )}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <h3 style={{ margin: '30px 0 12px' }}>Coupon usage</h3>
+      {usage.length === 0 ? <p className="mu">No coupon has been used.</p> : (
+        <div className="surf tw" style={{ overflow: 'auto' }}>
+          <table className="t">
+            <thead><tr><th scope="col" style={{ width: '40%' }}>Code</th><th scope="col" style={{ width: '30%' }}>Uses</th><th scope="col" style={{ width: '30%' }}>Fees received</th></tr></thead>
+            <tbody>{usage.map((u) => <tr key={u.code}><td>{u.code}</td><td>{u.uses}</td><td>₹{u.paid}</td></tr>)}</tbody>
+          </table>
+        </div>
+      )}
     </section>
   )
 }
@@ -132,7 +163,7 @@ export function Certificates() {
   const issue = (type, ids) => once(async () => {
     const { data, error } = await supabase.rpc('issue', { p_enrolments: ids, p_type: type })
     if (error) toast(error.message, 'error')
-    else toast(`${data} issued.`)
+    else { toast(`${data} issued.`); if (data) party() }
     setPicked([]); await load()
   })
   const status = async (code, value) => {
@@ -157,54 +188,69 @@ export function Certificates() {
     if (file.size > 200000) return setMessage('Signature image must be under 200 KB.')
     const image = file.size ? await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file) }) : ''
     const { error } = await supabase.from('signatories').insert({ name: v.get('name'), title: v.get('title'), image, chosen: signers.length === 0 })
-    setMessage(error ? error.message : ''); if (!error) { form.reset(); toast('Signatory added.') } load()
+    setMessage(error ? error.message : ''); if (!error) { form.reset(); clearDraft('signatory'); toast('Signatory added.') } load()
     })
   }
   const cell = (row, type, label) => {
     const code = row[`${type}_code`], state = row[`${type}_status`]
-    if (!code) return row[type] ? <button className="btn outline" disabled={busy} onClick={() => issue(type, [row.enrolment_id])}>Issue {label}</button> : <span className="muted">{label}: not eligible</span>
-    return <span>{label}: <Link to={`/document/${code}`}>{code}</Link> <b className={`tag ${state}`}>{state}</b>{' '}
-      {state !== 'valid' && <button className="link" onClick={() => status(code, 'valid')}>Restore</button>}{' '}
-      {state !== 'revoked' && <button className="link" onClick={() => status(code, 'revoked')}>Revoke</button>}</span>
+    const name = label[0].toUpperCase() + label.slice(1)
+    if (!code) return row[type] ? <Btn className="lt sm" busy={busy} onClick={() => issue(type, [row.enrolment_id])}>Issue {label}</Btn> : <span className="mu">{name}: not eligible</span>
+    return <span>{name}: <Link className="lk" to={`/document/${code}`}>{code}</Link>, <b className={state === 'valid' ? 'good' : 'err'}>{state}</b>{' '}
+      {state !== 'valid' && <button type="button" className="lk" onClick={() => status(code, 'valid')}>Restore</button>}{' '}
+      {state !== 'revoked' && <button type="button" className="lk" onClick={() => status(code, 'revoked')}>Revoke</button>}</span>
   }
   return (
-    <section>
-      <h2>Eligible and issued</h2>
-      {message && <p role="status">{message}</p>}
-      {list === null && <Loading />}
-      {list?.length === 0 && <p className="muted">No student is eligible yet. Students appear after their duration ends.</p>}
-      {list?.map((r) => (
-        <article className="card task" key={r.enrolment_id}>
-          <label className="check"><input type="checkbox" checked={picked.includes(r.enrolment_id)}
-            onChange={(e) => setPicked(e.target.checked ? [...picked, r.enrolment_id] : picked.filter((x) => x !== r.enrolment_id))} />
-            <span><b>{r.student}</b> · {domainName(r.domain_slug)} · {r.done}/{r.total} assignments</span></label>
-          <p className="actions">{cell(r, 'certificate', 'Certificate')} {cell(r, 'lor', 'LoR')}</p>
-        </article>
-      ))}
-      {picked.length > 0 && <p className="actions">
-        <button className="btn" disabled={busy} onClick={() => issue('certificate', picked)}>Issue certificates</button>
-        <button className="btn" disabled={busy} onClick={() => issue('lor', picked)}>Issue LoRs</button></p>}
-      <h2>Signature on new documents</h2>
-      {signers.map((s) => (
-        <label className="check" key={s.id}><input type="radio" name="signer" checked={s.chosen} onChange={() => choose(s.id)} />{s.name}, {s.title}</label>
-      ))}
-      <form onSubmit={addSigner} className="narrowform">
-        <label>Name<input name="name" required /></label>
-        <label>Title<input name="title" placeholder="Founder, Gestalter Studio" required /></label>
-        <label>Signature image (PNG or JPG, under 200 KB)<input type="file" name="image" accept="image/png,image/jpeg" /></label>
-        <button className="btn outline" disabled={busy}>Add signatory</button>
-      </form>
+    <section className="flex">
+      <div className="f1" style={{ flexBasis: 380 }}>
+        <div className="surf pad">
+          <h3>Eligible and issued</h3>
+          {message && <p className="err" role="status">{message}</p>}
+          {list === null && <Loading />}
+          {list?.length === 0 && <p className="mu" style={{ marginTop: 8 }}>No student is eligible yet. Students appear after their duration ends.</p>}
+          {list?.map((r) => (
+            <div className="row" key={r.enrolment_id}>
+              <label className="clickrow"><input type="checkbox" checked={picked.includes(r.enrolment_id)}
+                onChange={(e) => setPicked(e.target.checked ? [...picked, r.enrolment_id] : picked.filter((x) => x !== r.enrolment_id))} />
+                <span><b>{r.student}</b><br /><span className="mu">{domainName(r.domain_slug)}, {r.done} of {r.total} assignments</span></span></label>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>{cell(r, 'certificate', 'certificate')} {cell(r, 'lor', 'LoR')}</div>
+            </div>
+          ))}
+          {picked.length > 0 && <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16 }}>
+            <Btn busy={busy} onClick={() => issue('certificate', picked)}>Issue certificates</Btn>
+            <Btn busy={busy} onClick={() => issue('lor', picked)}>Issue LoRs</Btn></div>}
+        </div>
+      </div>
+      <div className="f2">
+        <div className="surf pad">
+          <h3>Signature on new documents</h3>
+          {signers.map((s) => (
+            <label className="clickrow" style={{ margin: '12px 0' }} key={s.id}><input type="radio" name="signer" checked={s.chosen} onChange={() => choose(s.id)} />{s.name}, {s.title}</label>
+          ))}
+          <DraftForm draft="signatory" onSubmit={addSigner}>
+            <div className="stack sm" style={{ marginTop: 12 }}>
+              <label className="fld">Name<input name="name" required /></label>
+              <label className="fld">Title<input name="title" placeholder="Founder, Gestalter Studio" required /></label>
+              <label className="fld">Signature image (PNG or JPG, under 200 KB)<input type="file" name="image" accept="image/png,image/jpeg" /></label>
+              <div><Btn type="submit" className="lt" busy={busy}>Add signatory</Btn></div>
+            </div>
+          </DraftForm>
+        </div>
+      </div>
     </section>
   )
 }
 
 export function Log() {
-  const [list, setList] = useState([])
+  const [list, setList] = useState(null)
   useEffect(() => { supabase.from('activity_log').select('*').order('id', { ascending: false }).limit(200).then(({ data }) => setList(data ?? [])) }, [])
+  if (list === null) return <div className="surf pad"><Loading /></div>
+  if (!list.length) return <div className="surf pad"><p className="mu">No admin action yet.</p></div>
   return (
-    <section>
-      <h2>Recent admin actions</h2>
-      {list.map((a) => <div className="row" key={a.id}><span className="muted">{new Date(a.created_at).toLocaleString('en-IN')}</span><span>{a.action.replace(/_/g, ' ')}: {a.target}</span></div>)}
+    <section className="surf tw" style={{ overflow: 'auto' }}>
+      <table className="t">
+        <thead><tr><th scope="col" style={{ width: '30%' }}>When</th><th scope="col" style={{ width: '35%' }}>Action</th><th scope="col" style={{ width: '35%' }}>Target</th></tr></thead>
+        <tbody>{list.map((a) => <tr key={a.id}><td>{new Date(a.created_at).toLocaleString('en-IN')}</td><td>{a.action.replace(/_/g, ' ')}</td><td className="break">{a.target}</td></tr>)}</tbody>
+      </table>
     </section>
   )
 }

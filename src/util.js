@@ -22,3 +22,16 @@ export function downloadCSV(name, rows) {
   a.click()
   URL.revokeObjectURL(a.href)
 }
+
+// whole days from today (India) until a date
+export const daysUntil = (d) => Math.round((new Date(d + 'T00:00:00Z') - new Date(todayIST() + 'T00:00:00Z')) / 86400000)
+export const dueText = (d) => {
+  const n = daysUntil(d)
+  return n > 1 ? `Due in ${n} days` : n === 1 ? 'Due tomorrow' : n === 0 ? 'Due today' : 'Past the due date'
+}
+export const addDays = (d, days) => {
+  const x = new Date(d + 'T00:00:00Z')
+  x.setUTCDate(x.getUTCDate() + days)
+  return x.toISOString().slice(0, 10)
+}
+export const shortDate = (d) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })

@@ -1,54 +1,50 @@
-import { StrictMode, useEffect } from 'react'
+import { StrictMode, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { AuthProvider, Guard, homeFor, useAuth } from './auth'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { AuthProvider, Guard } from './auth'
 import { supabase } from './supabase'
-import { CONTACT_EMAIL } from './data'
 import { Unpaid, Domain, Paid } from './pages/Public'
 import { Faq, Contact, Terms, Privacy, Refund } from './pages/Info'
 import { Login, Signup, Forgot, Reset } from './pages/Account'
-import { Profile, Dashboard, DomainAdmin, Admin } from './pages/Private'
+import { Profile, DomainAdmin, Admin } from './pages/Private'
+import { Dashboard } from './pages/Dashboard'
 import { Enrol } from './pages/Enrol'
 import { Learn } from './pages/Learn'
 import { DocumentPage, Verify } from './pages/Documents'
-import { Back, Toaster, toast } from './ui'
+import { Back, Toaster, clearAllDrafts, toast } from './ui'
+import { Footer, Header } from './header'
 import './styles.css'
 
+// each page fades in; switching between Unpaid and Paid slides sideways
+function useEntry(pathname) {
+  const last = useRef(pathname)
+  const cls = useRef('view')
+  if (last.current !== pathname) {
+    const paid = (p) => p.startsWith('/paid')
+    const home = (p) => p === '/unpaid' || paid(p)
+    cls.current = home(last.current) && home(pathname) ? (paid(pathname) ? 'from-r' : 'from-l') : 'view'
+    last.current = pathname
+  }
+  return cls.current
+}
+
 function Layout() {
-  const { session, profile } = useAuth()
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  useEffect(() => { window.scrollTo(0, 0) }, [pathname])
+  const entry = useEntry(pathname)
+  // switching domain on "See details" keeps the chosen duration
+  const key = pathname.startsWith('/unpaid/') ? 'details' : pathname
+  useEffect(() => { window.scrollTo(0, 0) }, [key])
   const logout = async () => {
     navigate('/unpaid', { replace: true })
+    clearAllDrafts()
     await supabase.auth.signOut()
     toast('You are logged out.')
   }
   return (
-    <>
-      <header>
-        <div className="bar">
-          <Link to="/" className="brand"><i />Gestalter <span>Internships</span></Link>
-          <nav aria-label="Internship type">
-            <NavLink to="/unpaid">Unpaid Internship</NavLink>
-            <NavLink to="/paid">Paid Internship</NavLink>
-          </nav>
-          <div className="account">
-            {session ? (
-              <>
-                <Link to={homeFor(profile?.role)} className="btn">My account</Link>
-                <button className="link" onClick={logout}>Log out</button>
-              </>
-            ) : (
-              <>
-                <Link to="/login">Log in</Link>
-                <Link to="/signup" className="btn">Sign up</Link>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-      <main>
+    <div className="pg-root">
+      <Header onLogout={logout} />
+      <main className={entry} key={key}>
         <Back />
         <Routes>
           <Route path="/" element={<Navigate to="/unpaid" replace />} />
@@ -77,14 +73,8 @@ function Layout() {
         </Routes>
       </main>
       <Toaster />
-      <footer>
-        <div className="bar">
-          <Link to="/verify">Verify certificate</Link><Link to="/faq">FAQ</Link><Link to="/contact">Contact</Link><Link to="/terms">Terms</Link>
-          <Link to="/privacy">Privacy</Link><Link to="/refund">Refunds</Link>
-          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-        </div>
-      </footer>
-    </>
+      <Footer />
+    </div>
   )
 }
 

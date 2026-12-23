@@ -1,12 +1,18 @@
+import { Fragment } from 'react'
 import { CONTACT_EMAIL, FEE_NOTE } from '../data'
 
-const Page = ({ title, draft, children }) => (
-  <div className="page narrow">
-    <h1>{title}</h1>
-    {draft && <p className="notice">Draft. To be reviewed before launch.</p>}
-    {children}
+const Page = ({ title, children }) => (
+  <div className="wrap page w780">
+    <h1 className="pg">{title}</h1>
+    <div className="surf pad" style={{ marginTop: 24 }}>{children}</div>
   </div>
 )
+const Sections = ({ list }) => list.map(([heading, text], i) => (
+  <Fragment key={heading}>
+    <h3 style={{ marginTop: i ? 18 : 0 }}>{heading}</h3>
+    <p className="mu" style={{ marginTop: 6 }}>{text}</p>
+  </Fragment>
+))
 
 const QA = [
   ['Is there a stipend?', 'No. This is an unpaid internship.'],
@@ -20,33 +26,43 @@ const QA = [
 
 export const Faq = () => (
   <Page title="Questions">
-    {QA.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
+    {QA.map(([q, a], i) => (
+      <details key={q} style={{ padding: '18px 0', borderBottom: i < QA.length - 1 ? '1px solid #e7e4dc' : 0 }}>
+        <summary style={{ fontWeight: 600, cursor: 'pointer' }}>{q}</summary><p className="mu" style={{ marginTop: 8 }}>{a}</p>
+      </details>
+    ))}
   </Page>
 )
 export const Contact = () => (
   <Page title="Contact">
-    <p>Email us at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.</p>
+    <h3>Email us</h3>
+    <p className="mu" style={{ marginTop: 6 }}><a className="lk" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></p>
   </Page>
 )
 export const Terms = () => (
-  <Page title="Terms" draft>
-    <h2>The internship</h2><p>This is an unpaid internship with no stipend and no promise of a job or placement.</p>
-    <h2>Fee</h2><p>{FEE_NOTE}</p>
-    <h2>Your work</h2><p>Submit only your own work. Copied work may be rejected, and a certificate issued for it may be revoked.</p>
-    <h2>Documents</h2><p>Certificates need 75% of assignments and the final project. Letters of Recommendation need all assignments and the final project.</p>
+  <Page title="Terms">
+    <Sections list={[
+      ['The internship', 'This is an unpaid internship with no stipend and no promise of a job or placement.'],
+      ['Fee', FEE_NOTE],
+      ['Your work', 'Submit only your own work. Copied work may be rejected, and a certificate issued for it may be revoked.'],
+      ['Deadlines', 'Work can be submitted until 14 days after its due date. After that, the task closes.'],
+      ['Documents', 'Certificates need 75% of assignments and the final project. Letters of Recommendation need all assignments and the final project.'],
+    ]} />
   </Page>
 )
 export const Privacy = () => (
-  <Page title="Privacy" draft>
-    <h2>What we collect</h2><p>Your name, email, phone number, college, course, year and the work you submit.</p>
-    <h2>Why</h2><p>To run your internship, send updates and let others verify your certificate.</p>
-    <h2>Who sees it</h2><p>Our admins and the services that run this site (hosting, database, email and payments). We do not sell your data.</p>
-    <h2>Your choice</h2><p>Email {CONTACT_EMAIL} to see, correct or delete your data.</p>
+  <Page title="Privacy">
+    <Sections list={[
+      ['What we collect', 'Your name, email, phone number, college, course, year and the work you submit.'],
+      ['Why', 'To run your internship, send updates and let others verify your certificate.'],
+      ['Who sees it', 'Our admins and the services that run this site (hosting, database, email and payments). We do not sell your data.'],
+      ['Your choice', `Email ${CONTACT_EMAIL} to see, correct or delete your data.`],
+    ]} />
   </Page>
 )
 export const Refund = () => (
-  <Page title="Refunds" draft>
-    <p>The commitment fee is non-refundable.</p>
-    <p>If you were charged twice, or paid but were not enrolled, email {CONTACT_EMAIL} with your payment ID and the extra amount will be returned.</p>
+  <Page title="Refunds">
+    <p className="mu">The commitment fee is non-refundable.</p>
+    <p className="mu" style={{ marginTop: 6 }}>If you were charged twice, or paid but were not enrolled, email {CONTACT_EMAIL} with your payment ID and the extra amount will be returned.</p>
   </Page>
 )

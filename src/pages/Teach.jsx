@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
+import { useAuth } from '../auth'
 import { domainName, showDate } from '../util'
-import { Loading, toast, useBusy } from '../ui'
+import { FEES } from '../data'
+import { Btn, DraftForm, Loading, clearDraft, party, toast, useBusy } from '../ui'
 
 // one quiz question per line: question | option | *correct option | option
 const parseQuiz = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
@@ -18,12 +20,18 @@ function Content({ domain, batches }) {
   const [from, setFrom] = useState('')
   const [message, setMessage] = useState('')
   const current = Number(batch || batches[0]?.id || 0)
+  const [duration, setDuration] = useState(FEES[0][0])
+  const { profile } = useAuth()
+  const draft = `${profile.id}:item:${current}:${domain}:${duration}:${editing?.id ?? 'new'}`
   const [busy, once] = useBusy()
   const formRef = useRef(null)
   useEffect(() => { if (editing) formRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [editing])
   const load = () => current && supabase.from('items').select('*, quiz_questions(question, options, answer)')
     .eq('batch_id', current).eq('domain_slug', domain).order('week').order('id').then(({ data }) => setItems(data ?? []))
   useEffect(() => { setEditing(null); setMessage(''); load() }, [current, domain])
+  useEffect(() => { setEditing(null); setMessage('') }, [duration])
+  // what students of the chosen duration see
+  const shown = items.filter((i) => (i.kind === 'final' ? i.week === duration : i.week <= duration && (i.duration === null || i.duration === duration)))
 
   const save = (e) => {
     e.preventDefault()
@@ -32,7 +40,10 @@ function Content({ domain, batches }) {
     const v = Object.fromEntries(new FormData(form))
     let questions
     try { questions = parseQuiz(v.quiz) } catch (err) { return setMessage(err.message) }
-    const row = { batch_id: current, domain_slug: domain, week: Number(v.week), kind: v.kind, title: v.title.trim(), body: v.body }
+    const week = v.kind === 'final' ? duration : Number(v.week)
+    // an edited item keeps who it is for; content added before durations stays shared
+    const forDuration = v.kind === 'final' ? week : editing?.id ? editing.duration : duration
+    const row = { batch_id: current, domain_slug: domain, week, duration: forDuration, kind: v.kind, title: v.title.trim(), body: v.body }
     const query = editing?.id ? supabase.from('items').update(row).eq('id', editing.id) : supabase.from('items').insert(row)
     const { data, error } = await query.select('id').single()
     if (error) return setMessage(error.code === '23505' ? 'That duration already has a final project.' : error.message)
@@ -41,7 +52,7 @@ function Content({ domain, batches }) {
       const res = await supabase.from('quiz_questions').insert(questions.map((q) => ({ ...q, item_id: data.id })))
       if (res.error) return setMessage(res.error.message)
     }
-    form.reset(); setEditing(null); setMessage(''); toast('Saved.'); await load()
+    clearDraft(draft); form.reset(); setEditing(null); setMessage(''); toast('Saved.'); await load()
     })
   }
   const remove = async (item) => {
@@ -57,43 +68,67 @@ function Content({ domain, batches }) {
     else { toast(`${data} items copied.`); setFrom('') }
     await load()
   })
-  if (!batches.length) return <p className="muted">Create a batch first.</p>
+  if (!batches.length) return <div className="surf pad"><p className="mu">Create a batch first.</p></div>
   const quizText = (editing?.quiz_questions ?? []).map((q) => [q.question, ...q.options.map((o, i) => (i + 1 === q.answer ? '*' : '') + o)].join(' | ')).join('\n')
+  const KIND = { lesson: 'lesson', assignment: 'assignment' }
   return (
     <section>
-      <h2>Weekly content</h2>
-      <label>Batch<select value={current} onChange={(e) => setBatch(e.target.value)}>
-        {batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}
-      </select></label>
-      {items.map((i) => (
-        <div className="row" key={i.id}>
-          <b>{i.kind === 'final' ? `Final (${i.week} weeks)` : `Week ${i.week}`}</b><span>{i.title} · {i.kind}</span>
-          <button className="link" onClick={() => setEditing(i)}>Edit</button>
-          <button className="link" onClick={() => remove(i)}>Delete</button>
+      <h2 style={{ marginBottom: 14 }}>Weekly content</h2>
+      <div className="flex">
+        <div className="f1" style={{ flexBasis: 380 }}>
+          <div className="surf pad">
+            <div className="two" style={{ gap: 12 }}>
+              <label className="fld">Batch<select value={current} onChange={(e) => setBatch(e.target.value)}>
+                {batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}
+              </select></label>
+              <label className="fld">Duration<select value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
+                {FEES.map(([w]) => <option key={w} value={w}>{w} weeks</option>)}
+              </select></label>
+            </div>
+            {shown.length === 0 && <p className="mu" style={{ marginTop: 14 }}>Nothing added for {duration} weeks yet.</p>}
+            {shown.map((i) => (
+              <div className="row" key={i.id}>
+                <span className="break"><b>{i.kind === 'final' ? 'Final project' : `Week ${i.week}`}</b> {i.title}{KIND[i.kind] && `, ${KIND[i.kind]}`}{' '}
+                  {i.kind === 'mini' && <span className="chip" style={{ margin: 0 }}>Mini project</span>}
+                  {i.kind !== 'final' && i.duration === null && <span className="mu">(all durations)</span>}</span>
+                <span><button type="button" className="lk" onClick={() => setEditing(i)}>Edit</button> &nbsp; <button type="button" className="lk" onClick={() => remove(i)}>Delete</button></span>
+              </div>
+            ))}
+            {batches.length > 1 && (
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 16 }}>
+                <label className="fld" style={{ flex: '1 1 200px' }}>Copy content from another batch
+                  <select value={from} onChange={(e) => setFrom(e.target.value)}>
+                    <option value="">Choose a batch</option>
+                    {batches.filter((b) => b.id !== current).map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}
+                  </select>
+                </label>
+                <Btn className="lt" busy={busy} disabled={!from} onClick={copy}>Copy</Btn>
+              </div>
+            )}
+          </div>
         </div>
-      ))}
-      {batches.length > 1 && (
-        <p className="inline">
-          <select value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Copy from batch">
-            <option value="">Copy content from…</option>
-            {batches.filter((b) => b.id !== current).map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}
-          </select>
-          <button type="button" className="btn outline" disabled={!from || busy} onClick={copy}>Copy</button>
-        </p>
-      )}
-      <form ref={formRef} key={editing?.id ?? 'new'} onSubmit={save} className="narrowform">
-        <h3>{editing ? 'Edit item' : 'Add item'}</h3>
-        <label>Type<select name="kind" defaultValue={editing?.kind ?? 'lesson'}>
-          <option value="lesson">Lesson</option><option value="assignment">Assignment</option><option value="final">Final project</option>
-        </select></label>
-        <label>Week (for a final project: the duration in weeks)<input type="number" name="week" min="1" max="20" defaultValue={editing?.week ?? 1} required /></label>
-        <label>Title<input name="title" defaultValue={editing?.title} required /></label>
-        <label>Details<textarea name="body" rows={6} defaultValue={editing?.body} /></label>
-        <label>Quiz (optional): question | option | *correct option<textarea name="quiz" rows={3} defaultValue={quizText} /></label>
-        {message && <p className="error" role="alert">{message}</p>}
-        <button className="btn" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
-        {editing && <button type="button" className="link" onClick={() => setEditing(null)}>Cancel</button>}
-      </form>
+        <div className="f2" ref={formRef}>
+          <div className="surf pad">
+            <h3>{editing ? 'Edit item' : 'Add item'}</h3>
+            <DraftForm key={draft} draft={draft} onSubmit={save}>
+              <div className="stack sm" style={{ marginTop: 12 }}>
+                <label className="fld">Type<select name="kind" defaultValue={editing?.kind ?? 'lesson'}>
+                  <option value="lesson">Lesson</option><option value="assignment">Assignment</option><option value="mini">Mini project</option><option value="final">Final project</option>
+                </select></label>
+                <label className="fld">Week (a final project uses week {duration})<input type="number" name="week" min="1" max={duration} defaultValue={editing?.week ?? 1} required /></label>
+                <label className="fld">Title<input name="title" defaultValue={editing?.title} required /></label>
+                <label className="fld">Details<textarea name="body" rows={6} defaultValue={editing?.body} /></label>
+                <label className="fld">Quiz (optional): question | option | *correct option<textarea name="quiz" rows={3} defaultValue={quizText} /></label>
+                {message && <p className="err" role="alert">{message}</p>}
+                <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                  <Btn type="submit" busy={busy}>Save</Btn>
+                  {editing && <button type="button" className="lk" onClick={() => { clearDraft(draft); setEditing(null) }}>Cancel</button>}
+                </div>
+              </div>
+            </DraftForm>
+          </div>
+        </div>
+      </div>
     </section>
   )
 }
@@ -114,7 +149,7 @@ function Reviews({ domain }) {
   const mark = (ids, status, comment) => once(async () => {
     const { error } = await supabase.rpc('review', { p_ids: ids, p_status: status, p_comment: comment ?? null })
     setError(error?.message ?? ''); setPicked([])
-    if (!error) toast({ done: 'Marked done.', redo: 'Sent back to redo.', under_review: 'Marked under review.' }[status])
+    if (!error) { toast({ done: 'Marked done.', redo: 'Sent back to redo.', under_review: 'Marked under review.' }[status]); if (status === 'done') party() }
     await load()
   })
   const remember = (text) => {
@@ -124,28 +159,30 @@ function Reviews({ domain }) {
     try { localStorage.setItem('comments', JSON.stringify(next)) } catch { /* private window */ }
   }
   return (
-    <section>
-      <h2>Reviews</h2>
-      <label className="check"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show done work</label>
-      {error && <p className="error">{error}</p>}
-      {list === null ? <Loading /> : rows.length === 0 && <p className="muted">Nothing to review.</p>}
+    <section className="surf pad">
+      <div className="row" style={{ border: 0, paddingTop: 0 }}>
+        <h3>Reviews</h3>
+        <label className="clickrow" style={{ fontSize: 14 }}><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show done work</label>
+      </div>
+      {error && <p className="err">{error}</p>}
+      {list === null ? <Loading /> : rows.length === 0 && <p className="mu">Nothing to review.</p>}
       <datalist id="saved-comments">{saved.map((c) => <option key={c} value={c} />)}</datalist>
       {rows.map((r) => (
-        <article className="card task" key={r.id}>
-          <label className="check"><input type="checkbox" checked={picked.includes(r.id)}
+        <article key={r.id} style={{ borderTop: '1px solid #e7e4dc', padding: '16px 0' }}>
+          <label className="clickrow"><input type="checkbox" checked={picked.includes(r.id)}
             onChange={(e) => setPicked(e.target.checked ? [...picked, r.id] : picked.filter((x) => x !== r.id))} />
-            <span><b>{r.student}</b> · {r.title} · <span className={`tag ${r.status}`}>{r.status.replace('_', ' ')}</span></span></label>
-          <a href={r.github_url} target="_blank" rel="noreferrer">{r.github_url}</a>
-          {r.same_link && <p className="error">Another student has submitted this same link.</p>}
-          <label>Comment<input list="saved-comments" value={comments[r.id] ?? r.comment} onChange={(e) => setComments({ ...comments, [r.id]: e.target.value })} /></label>
-          <p className="actions">
+            <span><b>{r.student}</b>, {r.title}, <span className={r.status === 'done' ? 'good' : r.status === 'redo' ? 'err' : ''}>{r.status.replace('_', ' ')}</span></span></label>
+          <a className="lk break" href={r.github_url} target="_blank" rel="noreferrer">{r.github_url}</a>
+          {r.same_link && <p className="err">Another student has submitted this same link.</p>}
+          <label className="fld" style={{ margin: '10px 0 14px' }}>Comment<input list="saved-comments" value={comments[r.id] ?? r.comment} onChange={(e) => setComments({ ...comments, [r.id]: e.target.value })} /></label>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {[['done', 'Mark done'], ['redo', 'Undone: ask to redo'], ['under_review', 'Under review']].map(([status, label]) => (
-              <button key={status} className="btn outline" disabled={busy} onClick={() => { remember(comments[r.id]); mark([r.id], status, comments[r.id]) }}>{label}</button>
+              <Btn key={status} className={status === 'done' ? '' : 'lt'} busy={busy} onClick={() => { remember(comments[r.id]); mark([r.id], status, comments[r.id]) }}>{label}</Btn>
             ))}
-          </p>
+          </div>
         </article>
       ))}
-      {picked.length > 0 && <button className="btn" disabled={busy} onClick={() => mark(picked, 'done')}>Mark {picked.length} selected done</button>}
+      {picked.length > 0 && <Btn busy={busy} onClick={() => mark(picked, 'done')}>Mark {picked.length} selected done</Btn>}
     </section>
   )
 }
@@ -169,7 +206,7 @@ function Messages({ domain, batches, isMain }) {
     const { error } = await supabase.from('announcements').insert({
       body: v.body.trim(), batch_id: v.batch ? Number(v.batch) : null, domain_slug: v.everyone ? null : domain,
     })
-    setError(error?.message ?? ''); if (!error) { form.reset(); toast('Announcement posted.') } load()
+    setError(error?.message ?? ''); if (!error) { form.reset(); clearDraft(`announce:${domain}`); toast('Announcement posted.') } load()
     })
   }
   const answer = (e, d) => {
@@ -178,48 +215,59 @@ function Messages({ domain, batches, isMain }) {
     once(async () => {
       const { error } = await supabase.from('doubts').update({ answer: text }).eq('id', d.id)
       if (error) return toast(error.message, 'error')
-      toast('Reply sent.'); load()
+      clearDraft(`reply:${d.id}`); toast('Reply sent.'); load()
     })
   }
   const remove = async (n) => { if (confirm('Delete this announcement?')) { await supabase.from('announcements').delete().eq('id', n.id); toast('Announcement deleted.'); load() } }
   return (
-    <section>
-      <h2>Student doubts</h2>
-      {doubts.length === 0 && <p className="muted">No open doubts.</p>}
-      {doubts.map((d) => (
-        <form className="card task" key={d.id} onSubmit={(e) => answer(e, d)}>
-          <p><b>{d.enrolments.name_on_certificate}:</b> {d.message}</p>
-          <label>Reply<textarea name="answer" required rows={2} /></label>
-          <button className="btn outline" disabled={busy}>Send reply</button>
-        </form>
-      ))}
-      <h2>Announcements</h2>
-      {news.filter((n) => !n.domain_slug || n.domain_slug === domain).map((n) => (
-        <div className="row" key={n.id}><span>{n.body} <span className="muted">({n.domain_slug ? domainName(n.domain_slug) : 'all domains'})</span></span>
-          {(isMain || n.domain_slug) && <button className="link" onClick={() => remove(n)}>Delete</button>}</div>
-      ))}
-      <form onSubmit={post} className="narrowform">
-        <label>New announcement<textarea name="body" required rows={2} /></label>
-        <label>Batch<select name="batch"><option value="">All batches</option>{batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}</select></label>
-        {isMain && <label className="check"><input type="checkbox" name="everyone" />Send to all domains</label>}
-        {error && <p className="error">{error}</p>}
-        <button className="btn outline" disabled={busy}>Post</button>
-      </form>
+    <section className="flex">
+      <div className="f1" style={{ flexBasis: 380 }}>
+        <div className="surf pad">
+          <h3>Student doubts</h3>
+          {doubts.length === 0 && <p className="mu" style={{ marginTop: 8 }}>No open doubts.</p>}
+          {doubts.map((d) => (
+            <DraftForm draft={`reply:${d.id}`} key={d.id} onSubmit={(e) => answer(e, d)}>
+              <p className="break" style={{ marginTop: 14 }}><b>{d.enrolments.name_on_certificate}:</b> {d.message}</p>
+              <label className="fld" style={{ marginTop: 10 }}>Reply<textarea name="answer" required rows={2} /></label>
+              <div style={{ marginTop: 12 }}><Btn type="submit" className="lt" busy={busy}>Send reply</Btn></div>
+            </DraftForm>
+          ))}
+        </div>
+      </div>
+      <div className="f2">
+        <div className="surf pad">
+          <h3>Announcements</h3>
+          {news.filter((n) => !n.domain_slug || n.domain_slug === domain).map((n) => (
+            <div className="row" key={n.id}><span className="break">{n.body} <span className="mu">({n.domain_slug ? domainName(n.domain_slug) : 'all domains'})</span></span>
+              {(isMain || n.domain_slug) && <button type="button" className="lk" onClick={() => remove(n)}>Delete</button>}</div>
+          ))}
+          <DraftForm draft={`announce:${domain}`} onSubmit={post}>
+            <div className="stack sm" style={{ marginTop: 14 }}>
+              <label className="fld">New announcement<textarea name="body" required rows={2} /></label>
+              <label className="fld">Batch<select name="batch"><option value="">All batches</option>{batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}</select></label>
+              {isMain && <label className="clickrow"><input type="checkbox" name="everyone" />Send to all domains</label>}
+              {error && <p className="err">{error}</p>}
+              <div><Btn type="submit" className="lt" busy={busy}>Post</Btn></div>
+            </div>
+          </DraftForm>
+        </div>
+      </div>
     </section>
   )
 }
 
-export function Teach({ domain, isMain }) {
+export function Teach({ domain, isMain, only }) {
   const [batches, setBatches] = useState([])
   useEffect(() => {
     supabase.from('batches').select('id, start_date, batch_domains!inner(domain_slug)').eq('batch_domains.domain_slug', domain)
       .order('start_date', { ascending: false }).then(({ data }) => setBatches(data ?? []))
   }, [domain])
+  // the main admin sees all three together; a domain admin has one per menu item
   return (
-    <>
-      <Reviews domain={domain} />
-      <Content domain={domain} batches={batches} />
-      <Messages domain={domain} batches={batches} isMain={isMain} />
-    </>
+    <div className="stack" style={{ gap: 34 }}>
+      {(!only || only === 'Reviews') && <Reviews domain={domain} />}
+      {(!only || only === 'Content') && <Content domain={domain} batches={batches} />}
+      {(!only || only === 'Messages') && <Messages domain={domain} batches={batches} isMain={isMain} />}
+    </div>
   )
 }

@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { DOMAINS, FEES } from '../data'
 import { showDate } from '../util'
-import { Loading, toast, useBusy } from '../ui'
+import { Btn, DraftForm, Loading, clearDraft, toast, useBusy } from '../ui'
 
 const values = (e) => { e.preventDefault(); return new FormData(e.target) }
-const Message = ({ m }) => m?.error && <p className="error" role="alert">{m.error}</p>
+const Message = ({ m }) => m?.error && <p className="err" role="alert">{m.error}</p>
 
 export function Batches() {
   const [list, setList] = useState(null)
@@ -23,7 +23,7 @@ export function Batches() {
       p_start: v.get('start'), p_closes: v.get('closes'), p_domains: v.getAll('domain'), p_seats: Number(v.get('seats')),
     })
     setMessage(error ? { error: error.message } : null)
-    if (!error) { toast('Batch created.'); form.reset() }
+    if (!error) { toast('Batch created.'); form.reset(); clearDraft('batch') }
     await load()
     })
   }
@@ -35,28 +35,47 @@ export function Batches() {
     load()
   }
   return (
-    <section>
-      <h2>Batches</h2>
-      {list === null && <Loading />}
-      {list?.length === 0 && <p className="muted">No batches yet.</p>}
-      {list?.map((b) => (
-        <div className="row" key={b.id}>
-          <b>{showDate(b.start_date)}</b>
-          <span>Closes {showDate(b.registration_closes)} · {b.batch_domains.map((d) =>
-            `${DOMAINS.find((x) => x.slug === d.domain_slug)?.name} (${d.seats})`).join(', ')}</span>
-          <button className="link" onClick={() => remove(b)}>Delete</button>
+    <section className="flex">
+      <div className="f1" style={{ flexBasis: 380 }}>
+        {list === null && <div className="surf pad"><Loading /></div>}
+        {list?.length === 0 && <div className="surf pad"><p className="mu">No batches yet.</p></div>}
+        {list?.length > 0 && (
+          <div className="surf tw" style={{ overflow: 'auto' }}>
+            <table className="t">
+              <thead><tr><th scope="col" style={{ width: '20%' }}>Starts</th><th scope="col" style={{ width: '25%' }}>Registration closes</th><th scope="col" style={{ width: '40%' }}>Domains (seats)</th><th scope="col" style={{ width: '15%' }}>Actions</th></tr></thead>
+              <tbody>
+                {list.map((b) => (
+                  <tr key={b.id}>
+                    <td>{showDate(b.start_date)}</td><td>{showDate(b.registration_closes)}</td>
+                    <td>{b.batch_domains.map((d) => `${DOMAINS.find((x) => x.slug === d.domain_slug)?.name} (${d.seats})`).join(', ')}</td>
+                    <td><button type="button" className="lk" onClick={() => remove(b)}>Delete</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <div className="f2">
+        <div className="surf pad">
+          <h3>New batch</h3>
+          <DraftForm draft="batch" onSubmit={create}>
+            <div className="stack sm" style={{ marginTop: 14 }}>
+              <div className="two" style={{ gap: 12 }}>
+                <label className="fld">Start date<input type="date" name="start" required /></label>
+                <label className="fld">Registration closes<input type="date" name="closes" required /></label>
+              </div>
+              <fieldset style={{ border: 0, padding: 0 }}>
+                <legend className="fld">Domains</legend>
+                {DOMAINS.map((d) => <label className="clickrow" style={{ padding: '3px 0' }} key={d.slug}><input type="checkbox" name="domain" value={d.slug} defaultChecked />{d.name}</label>)}
+              </fieldset>
+              <label className="fld">Seats per domain<input type="number" name="seats" min="1" defaultValue="60" required /></label>
+              <Message m={message} />
+              <div><Btn type="submit" busy={busy}>Create batch</Btn></div>
+            </div>
+          </DraftForm>
         </div>
-      ))}
-      <form onSubmit={create} className="narrowform">
-        <label>Start date<input type="date" name="start" required /></label>
-        <label>Registration closes<input type="date" name="closes" required /></label>
-        <fieldset><legend>Domains</legend>
-          {DOMAINS.map((d) => <label className="check" key={d.slug}><input type="checkbox" name="domain" value={d.slug} defaultChecked />{d.name}</label>)}
-        </fieldset>
-        <label>Seats per domain<input type="number" name="seats" min="1" defaultValue="60" required /></label>
-        <Message m={message} />
-        <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create batch'}</button>
-      </form>
+      </div>
     </section>
   )
 }
@@ -82,7 +101,7 @@ export function Coupons() {
       weeks: v.weeks ? Number(v.weeks) : null, batch_id: v.batch_id ? Number(v.batch_id) : null,
     })
     setMessage(error ? { error: error.code === '23505' ? 'That code already exists.' : error.message } : null)
-    if (!error) { toast('Coupon created.'); form.reset() }
+    if (!error) { toast('Coupon created.'); form.reset(); clearDraft('coupon') }
     load()
     })
   }
@@ -93,28 +112,48 @@ export function Coupons() {
     load()
   }
   return (
-    <section>
-      <h2>Coupons</h2>
-      {list === null && <Loading />}
-      {list?.map((c) => (
-        <div className="row" key={c.id}>
-          <b>{c.code}</b>
-          <span>{c.percent}% off · {showDate(c.starts_on)} to {showDate(c.expires_on)} · {c.max_uses} uses · {c.active ? 'on' : 'off'}</span>
-          <button className="link" onClick={() => toggle(c)}>{c.active ? 'Switch off' : 'Switch on'}</button>
+    <section className="flex">
+      <div className="f1" style={{ flexBasis: 380 }}>
+        {list === null && <div className="surf pad"><Loading /></div>}
+        {list?.length === 0 && <div className="surf pad"><p className="mu">No coupons yet.</p></div>}
+        {list?.length > 0 && (
+          <div className="surf tw" style={{ overflow: 'auto' }}>
+            <table className="t">
+              <thead><tr><th scope="col" style={{ width: '22%' }}>Code</th><th scope="col" style={{ width: '12%' }}>Off</th><th scope="col" style={{ width: '32%' }}>Valid</th><th scope="col" style={{ width: '10%' }}>Uses</th><th scope="col" style={{ width: '24%' }}>Actions</th></tr></thead>
+              <tbody>
+                {list.map((c) => (
+                  <tr key={c.id}>
+                    <td className="break"><b>{c.code}</b></td><td>{c.percent}%</td>
+                    <td>{showDate(c.starts_on)} to {showDate(c.expires_on)}</td><td>{c.max_uses}</td>
+                    <td>{c.active ? 'On' : 'Off'} &nbsp; <button type="button" className="lk" onClick={() => toggle(c)}>{c.active ? 'Switch off' : 'Switch on'}</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <div className="f2">
+        <div className="surf pad">
+          <h3>New coupon</h3>
+          <DraftForm draft="coupon" onSubmit={create}>
+            <div className="stack sm" style={{ marginTop: 14 }}>
+              <label className="fld">Code<input name="code" required minLength={3} /></label>
+              <label className="fld">Discount % (1 to 98)<input type="number" name="percent" min="1" max="98" required /></label>
+              <div className="two" style={{ gap: 12 }}>
+                <label className="fld">Starts<input type="date" name="starts_on" required /></label>
+                <label className="fld">Expires<input type="date" name="expires_on" required /></label>
+              </div>
+              <label className="fld">Total uses<input type="number" name="max_uses" min="1" required /></label>
+              <label className="fld">Domain<select name="domain_slug"><option value="">Any</option>{DOMAINS.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}</select></label>
+              <label className="fld">Duration<select name="weeks"><option value="">Any</option>{FEES.map(([w]) => <option key={w} value={w}>{w} weeks</option>)}</select></label>
+              <label className="fld">Batch<select name="batch_id"><option value="">Any</option>{batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}</select></label>
+              <Message m={message} />
+              <div><Btn type="submit" busy={busy}>Create coupon</Btn></div>
+            </div>
+          </DraftForm>
         </div>
-      ))}
-      <form onSubmit={create} className="narrowform">
-        <label>Code<input name="code" required minLength={3} /></label>
-        <label>Discount % (1 to 98)<input type="number" name="percent" min="1" max="98" required /></label>
-        <label>Starts<input type="date" name="starts_on" required /></label>
-        <label>Expires<input type="date" name="expires_on" required /></label>
-        <label>Total uses<input type="number" name="max_uses" min="1" required /></label>
-        <label>Domain<select name="domain_slug"><option value="">Any</option>{DOMAINS.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}</select></label>
-        <label>Duration<select name="weeks"><option value="">Any</option>{FEES.map(([w]) => <option key={w} value={w}>{w} weeks</option>)}</select></label>
-        <label>Batch<select name="batch_id"><option value="">Any</option>{batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}</select></label>
-        <Message m={message} />
-        <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create coupon'}</button>
-      </form>
+      </div>
     </section>
   )
 }
@@ -127,12 +166,12 @@ export function Flagged() {
   }, [])
   if (!list.length) return null
   return (
-    <section>
-      <h2>Paid but not enrolled</h2>
+    <section className="surf pad" style={{ marginBottom: 18 }}>
+      <h3>Paid but not enrolled</h3>
       {list.map((e) => (
-        <div className="row" key={e.id}><b>{e.profiles.email}</b><span>₹{e.amount_inr} · {e.flag_reason} · {e.razorpay_payment_id}</span></div>
+        <div className="row" key={e.id}><b className="break">{e.profiles.email}</b><span className="mu break">₹{e.amount_inr}, {e.flag_reason}, {e.razorpay_payment_id}</span></div>
       ))}
-      <p className="muted">Refund these from your Razorpay dashboard.</p>
+      <p className="mu" style={{ fontSize: 14 }}>Refund these from your Razorpay dashboard.</p>
     </section>
   )
 }

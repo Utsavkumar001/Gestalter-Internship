@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { DOMAINS, FEES, FEE_NOTE } from '../data'
+import { PLANS, isMini } from '../plans'
 import { supabase } from '../supabase'
 import { homeFor, useAuth } from '../auth'
 import { showDate } from '../util'
@@ -16,103 +18,271 @@ function useFees() {
 }
 
 // the main button depends on who is looking
-function Start({ domain }) {
+function useStart() {
   const { session, profile } = useAuth()
-  if (!session) return <Link to="/signup" className="btn big">Create your account</Link>
-  if (profile?.role === 'student') return <Link to={`/enrol${domain ? `?domain=${domain}` : ''}`} className="btn big">Enrol now</Link>
-  return <Link to={homeFor(profile?.role)} className="btn big">Go to my account</Link>
-}
-
-function FeeTable() {
-  const fees = useFees()
-  return (
-    <section>
-      <h2>Duration and fee</h2>
-      <div className="fees">
-        {fees.map(([weeks, amount]) => (
-          <div key={weeks}><span>{weeks} weeks</span><strong>₹{amount}</strong></div>
-        ))}
-      </div>
-      <p className="muted">{FEE_NOTE}</p>
-    </section>
-  )
+  return (query = '') => {
+    if (!session) return { to: '/signup', label: 'Create your account' }
+    if (profile?.role === 'student') return { to: `/enrol${query}`, label: 'Enrol now' }
+    return { to: homeFor(profile?.role), label: 'Go to my account' }
+  }
 }
 
 export function Unpaid() {
+  const fees = useFees()
+  const start = useStart()
+  const main = start()
+  const rise = { paddingTop: 88 }
+  const split = { borderTop: '2px solid currentColor', paddingTop: 18 }
   return (
-    <div className="page">
-      <section className="hero">
-        <p className="tag">Unpaid Internship · no stipend</p>
-        <h1>Learn by building, one week at a time.</h1>
-        <p>Follow weekly modules, submit real work and get it reviewed. Finish and earn a certificate anyone can verify.</p>
-        <Start />
-      </section>
-      <section>
-        <h2>Choose your domain</h2>
-        <div className="cards">
-          {DOMAINS.map((d) => (
-            <Link key={d.slug} to={`/unpaid/${d.slug}`} className="card">
-              <h3>{d.name}</h3><p>{d.line}</p><span>See details →</span>
+    <div className="wrap">
+      <section style={{ display: 'flex', flexWrap: 'wrap', gap: 56, alignItems: 'center', padding: '80px 0 88px' }}>
+        <div style={{ flex: '1 1 480px', minWidth: 0 }}>
+          <h1 style={{ fontSize: 'clamp(42px,5.4vw,70px)', lineHeight: 1.04 }}>Learn by building, one week at a time.</h1>
+          <p className="mu" style={{ fontSize: 18, marginTop: 22, maxWidth: '30em' }}>Follow weekly modules, submit real work and get it reviewed. Finish and earn a certificate anyone can verify.</p>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 32 }}>
+            <Link to={main.to} className="btn or">{main.label}</Link>
+            <Link to="/faq" className="btn lt">Read the questions</Link>
+          </div>
+          <p className="mu" style={{ fontSize: 14, marginTop: 18 }}>Unpaid internship, no stipend.</p>
+        </div>
+        <div className="surf" style={{ flex: '1 1 360px', minWidth: 0, padding: '8px 28px' }}>
+          {DOMAINS.map((d, i) => (
+            <Link key={d.slug} className="press" to={`/unpaid/${d.slug}`}
+              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, padding: '26px 0', borderBottom: i < DOMAINS.length - 1 ? '1px solid #e7e4dc' : 0 }}>
+              <span><h3>{d.name}</h3><span className="mu" style={{ display: 'block', fontSize: 14 }}>{d.line}</span></span>
+              <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>See details</span>
             </Link>
           ))}
         </div>
       </section>
-      <FeeTable />
-      <section>
-        <h2>How you earn your documents</h2>
-        <div className="cards">
-          <div className="card"><h3>Certificate</h3><p>At least 75% of assignments and the final project.</p></div>
-          <div className="card"><h3>Letter of Recommendation</h3><p>All assignments and the final project.</p></div>
+
+      <section style={{ borderTop: '1px solid #ddd9d0', paddingTop: 56 }}>
+        <h2>How it works</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 36, marginTop: 28 }}>
+          {[
+            ['1. Enrol', 'Pick a domain, a batch and a duration.'],
+            ['2. Build every week', 'Read the module, then submit your work as a GitHub link.'],
+            ['3. Get reviewed', 'An admin marks it done or tells you what to redo.'],
+            ['4. Earn your certificate', 'Finish your final project. Anyone can verify the document online.'],
+          ].map(([title, text]) => <div key={title}><h3>{title}</h3><p className="mu" style={{ marginTop: 8 }}>{text}</p></div>)}
         </div>
-        <p className="muted">Both are issued only after your internship duration ends.</p>
+      </section>
+
+      <section style={rise}>
+        <h2>Duration and fee</h2>
+        <div className="surf" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 1, background: '#e7e4dc', overflow: 'hidden', marginTop: 24 }}>
+          {fees.map(([weeks, amount]) => (
+            <Link key={weeks} className="press tile" to={start(`?weeks=${weeks}`).to} style={{ background: '#fdfcfa', padding: 24 }}>
+              <span className="mu" style={{ display: 'block' }}>{weeks} weeks</span>
+              <span className="disp" style={{ display: 'block', fontSize: 32 }}>₹{amount}</span>
+            </Link>
+          ))}
+        </div>
+        <p className="mu" style={{ fontSize: 14, marginTop: 14 }}>{FEE_NOTE}</p>
+      </section>
+
+      <section style={rise}>
+        <h2>How you earn your documents</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(280px,1fr))', gap: 36, marginTop: 24 }}>
+          <div style={split}><h3>Certificate</h3><p className="mu" style={{ marginTop: 6 }}>At least 75% of assignments and the final project.</p></div>
+          <div style={split}><h3>Letter of Recommendation</h3><p className="mu" style={{ marginTop: 6 }}>All assignments and the final project.</p></div>
+        </div>
+        <p className="mu" style={{ fontSize: 14, marginTop: 18 }}>Both are issued only after your internship duration ends.</p>
+      </section>
+
+      <section className="surf" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 20, padding: '36px 40px', marginTop: 88 }}>
+        <div><h2>Ready to build something?</h2><p className="mu" style={{ marginTop: 6 }}>Choose a batch and start with week one.</p></div>
+        <Link to={main.to} className="btn or">{main.label}</Link>
       </section>
     </div>
   )
 }
 
+const DURATIONS = [4, 6, 8, 12, 16, 20]
+const FAQ = [
+  ['Is there a stipend?', 'No. This is an unpaid internship.'],
+  ['Then why is there a fee?', FEE_NOTE],
+  ['Can I get a refund?', 'No. The fee is non-refundable. Double or failed-enrolment payments are returned.'],
+  ['Will my college accept it?', 'Rules differ between colleges. Please check with your college before enrolling.'],
+]
+
+function Sample({ name, weeks, close }) {
+  useEffect(() => {
+    const esc = (e) => { if (e.key === 'Escape') close() }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [])
+  return createPortal(
+    <div className="veil" role="dialog" aria-modal="true" aria-label="Sample certificate" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className="big">
+        <div className="mc">
+          <b>Certificate of Completion</b>Sample<span className="nm">Your Name</span>
+          <p>has successfully completed a {weeks}-week<br />{name} internship<br />at Gestalter Studio, from (start date) to (end date).</p>
+        </div>
+        <button type="button" className="btn or" style={{ width: '100%' }} onClick={close} autoFocus>Close</button>
+      </div>
+    </div>, document.body)
+}
+
+// on phones the join button stays at the bottom of the screen
+function JoinBar({ children }) {
+  useEffect(() => {
+    document.body.classList.add('has-joinbar')
+    return () => document.body.classList.remove('has-joinbar')
+  }, [])
+  return createPortal(<div className="joinbar noprint">{children}</div>, document.body)
+}
+
 export function Domain() {
   const { slug } = useParams()
-  const domain = DOMAINS.find((d) => d.slug === slug)
-  const [next, setNext] = useState(null)
-  useEffect(() => {
-    setNext(null)
-    if (!supabase) return
-    supabase.rpc('open_batches').then(({ data }) =>
-      setNext(data?.find((b) => b.domain_slug === slug && b.seats_left > 0) ?? null))
-  }, [slug])
-  if (!domain) return <Navigate to="/unpaid" replace />
+  const navigate = useNavigate()
+  const fees = useFees()
+  const start = useStart()
+  const [weeks, setWeeks] = useState(8)
+  const [batches, setBatches] = useState([])
+  const [open, setOpen] = useState(false)
+  useEffect(() => { supabase?.rpc('open_batches').then(({ data }) => setBatches(data ?? [])) }, [])
+
+  const index = DOMAINS.findIndex((d) => d.slug === slug)
+  if (index < 0) return <Navigate to="/unpaid" replace />
+  const d = PLANS[slug]
+  const plan = d.plans[weeks]
+  const next = batches.find((b) => b.domain_slug === slug && b.seats_left > 0)
+  const fee = `₹${fees.find(([w]) => w === weeks)?.[1] ?? ''}`
+  const minis = plan.weeks.filter((_, i) => isMini(i + 1)).length
+  const join = start(`?domain=${slug}&weeks=${weeks}`)
+
   return (
-    <div className="page">
+    <div className="wrap see">
+      <div className="dsw" role="group" aria-label="Domain">
+        <i className={`p${index}`} />
+        {DOMAINS.map((x) => (
+          <button type="button" key={x.slug} className={x.slug === slug ? 'on' : ''} aria-pressed={x.slug === slug}
+            onClick={() => navigate(`/unpaid/${x.slug}`, { replace: true })}>{x.name}</button>
+        ))}
+      </div>
+
       <section className="hero">
-        <p className="tag">Unpaid Internship</p>
-        <h1>{domain.name}</h1>
-        <p>{domain.line}</p>
-        <p className="batch">
-          {next ? <>Next batch starts <b>{showDate(next.start_date)}</b>. Register by {showDate(next.registration_closes)}. {next.seats_left} seats left.</>
-                : <>Next batch date: <b>to be announced</b>.</>}
-        </p>
-        <Start domain={slug} />
+        <div>
+          <h1 className={d.name.length > 8 ? 'long' : ''}>{d.name}</h1><div className="under" key={slug} />
+          <p style={{ fontSize: 22, marginTop: 22 }}>{d.line}</p>
+          <p className="pill">Unpaid internship, no stipend</p>
+        </div>
+        <div className="surf pad">
+          <h3>Before you join</h3><p className="mu" style={{ marginTop: 8 }}>{d.pre}</p>
+          <p style={{ fontWeight: 600, marginTop: 20 }}>Tools you will use</p>
+          <div className="keys">{d.tools.map((t) => <span className="key" key={t}>{t}</span>)}</div>
+        </div>
       </section>
+
       <section>
-        <h2>What you will do</h2>
-        <ul>
-          <li>A module and tasks every week</li>
-          <li>Assignments submitted as GitHub links and reviewed</li>
-          <li>A final project at the end</li>
-        </ul>
-        <p className="muted">The detailed weekly syllabus will be published before the first batch opens.</p>
+        <h2>Choose your duration</h2>
+        <div className="dp" role="group" aria-label="Duration">
+          <i className={`p${DURATIONS.indexOf(weeks)}`} />
+          {DURATIONS.map((w) => (
+            <button type="button" key={w} className={w === weeks ? 'on' : ''} aria-pressed={w === weeks} onClick={() => setWeeks(w)}>
+              <b>{w}</b><span>weeks</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="plan">
+          <div className="stick"><div className="surf pad">
+            <p className="mu">Commitment fee</p>
+            <p className="disp" style={{ fontSize: 58 }}>{fee}</p>
+            <p className="mu" style={{ fontSize: 13, marginBottom: 8 }}>Non-refundable.</p>
+            <div className="stat"><span className="mu">Weekly tasks</span><b>{weeks - minis}</b></div>
+            <div className="stat"><span className="mu">Mini projects</span><b>{minis}</b></div>
+            <div className="stat"><span className="mu">Final project</span><b>1</b></div>
+            <p style={{ marginTop: 12, fontSize: 14 }}><strong>For the certificate:</strong> finish {Math.ceil(weeks * 0.75)} of the {weeks} weekly tasks, plus the final project.</p>
+            <p className="mu" style={{ marginTop: 14, fontSize: 14 }}>{plan.outcome}</p>
+          </div></div>
+
+          <div>
+            <h2>Week by week</h2>
+            <p className="mu" style={{ margin: '8px 0 18px' }}>Each week has a lesson, a practice quiz and one graded task. Orange weeks are mini projects.</p>
+            <ol className="line ra" key={`${slug}-${weeks}`}>
+              {plan.weeks.map(([lesson, task], i) => {
+                const n = i + 1
+                return (
+                  <li key={n} className={`wk${isMini(n) ? ' mini' : ''}${n === weeks ? ' last' : ''}`} style={{ animationDelay: `${Math.min(i * 45, 500)}ms` }}>
+                    <span className="node">{n}</span>
+                    <div className="card">
+                      <div><small>Week {n} lesson</small><strong>{lesson}</strong></div>
+                      <div><small>{isMini(n) ? 'Mini project' : 'Graded task'}</small><strong>{task}</strong></div>
+                      {n === weeks && <p className="opens">Final project opens this week.</p>}
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        </div>
       </section>
-      <FeeTable />
+
+      <section className="fin">
+        <p style={{ color: '#fda55c', fontWeight: 600 }}>Final project for {weeks} weeks</p>
+        <h3>{plan.final}</h3>
+        <p style={{ color: '#c9cdd8', marginTop: 18, maxWidth: 560 }}>One project at the end to show what you learnt. You submit it as a GitHub repository link.</p>
+      </section>
+
+      <section className="sec">
+        <h2>How reviews work</h2>
+        <div className="trio">
+          <div className="step"><span className="n">1</span><h3>Submit a link</h3><p className="mu">Push your work to GitHub and submit the repository link.</p></div>
+          <div className="step"><span className="n">2</span><h3>It gets checked</h3><p className="mu">An admin reviews your work.</p></div>
+          <div className="step"><span className="n">3</span><h3>Done, or redo</h3><p className="mu">It is marked done, or sent back for you to improve. Work closes 14 days after its due date.</p></div>
+        </div>
+        <h2 style={{ marginTop: 72 }}>Documents you get</h2>
+        <div className="docs">
+          <article className="doc"><h3>Joining letter</h3><div className="ruled" /><p className="mu" style={{ marginTop: 'auto' }}>After you enrol.</p></article>
+          <article className="doc">
+            <h3>Certificate</h3>
+            <div className="mc"><b>Certificate of Completion</b><span className="nm">Your Name</span><p>has successfully completed a {weeks}-week<br />{d.name} internship<br />at Gestalter Studio</p></div>
+            <button type="button" className="btn lt" style={{ marginBottom: 14 }} onClick={() => setOpen(true)}>View sample</button>
+            <p className="mu" style={{ marginTop: 'auto' }}>After your duration ends, with at least 75% of tasks and the final project.</p>
+          </article>
+          <article className="doc"><h3>Letter of Recommendation</h3><div className="ruled" /><p className="mu" style={{ marginTop: 'auto' }}>After your duration ends, with all tasks and the final project.</p></article>
+        </div>
+      </section>
+
+      <section className="sec">
+        <h2>Next batch</h2>
+        <div className="surf ticket">
+          <div><span className="mu">Starts</span><b>{next ? showDate(next.start_date) : 'To be announced'}</b></div>
+          <div><span className="mu">Register by</span><b>{next ? showDate(next.registration_closes) : '—'}</b></div>
+          <div><span className="mu">Seats left</span><b>{next ? next.seats_left : '—'}</b></div>
+          <div><span className="mu">You chose</span><b>{weeks} weeks</b></div>
+        </div>
+      </section>
+
+      <section className="sec end">
+        <div>
+          <h2 style={{ marginBottom: 8 }}>Questions</h2>
+          {FAQ.map(([q, a]) => (
+            <details key={q} style={{ padding: '18px 0', borderBottom: '1px solid #e7e4dc' }}>
+              <summary style={{ fontWeight: 600, cursor: 'pointer' }}>{q}</summary><p className="mu" style={{ marginTop: 8 }}>{a}</p>
+            </details>
+          ))}
+        </div>
+        <div className="surf join">
+          <h2>{d.name}, {weeks} weeks</h2><p className="mu" style={{ margin: '10px 0 22px' }}>Commitment fee {fee}</p>
+          <Link to={join.to} className="btn or" style={{ width: '100%' }}>{join.label}</Link>
+        </div>
+      </section>
+
+      {open && <Sample name={d.name} weeks={weeks} close={() => setOpen(false)} />}
+      <JoinBar><div><b>{d.name}, {weeks} weeks</b>{fee}</div><Link to={join.to} className="btn or">{join.label}</Link></JoinBar>
     </div>
   )
 }
 
 export function Paid() {
   return (
-    <div className="page soon">
-      <p className="tag">Paid Internship</p>
-      <h1>Coming Soon</h1>
-      <Link to="/unpaid">See the Unpaid Internship</Link>
+    <div className="wrap" style={{ textAlign: 'center', paddingTop: 150, paddingBottom: 90 }}>
+      <h1 style={{ fontSize: 56 }}>Coming Soon</h1>
+      <p className="mu" style={{ margin: '14px 0 30px' }}>Paid internship</p>
+      <Link to="/unpaid" className="btn">See the Unpaid Internship</Link>
     </div>
   )
 }
