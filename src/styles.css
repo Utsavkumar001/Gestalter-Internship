@@ -266,3 +266,29 @@ html.dk .sheet .brand svg,html.dk .sheet svg{outline:0}
 
 html.dk .sw a.on{color:#fff}html.dk .foot p,html.dk .foot p a{color:inherit}
 @media(max-width:700px){.sw a{padding:7px 8px}}
+
+/* Gestalter Studio Docs */
+.docs{display:grid;grid-template-columns:270px minmax(0,1fr);gap:28px;align-items:start}
+.daylist{padding:18px;position:sticky;top:90px;display:flex;flex-direction:column;gap:2px}.daylist h3{margin-bottom:8px}
+.daylist>a:not(.lk),.daylist>span{display:block;padding:9px 12px;border-radius:10px;font-size:14px;line-height:1.45;color:inherit;text-decoration:none}
+.daylist b{display:block}.daylist small{display:block}.daylist>span{opacity:.5}
+.daylist>a:not(.lk):hover{background:rgba(120,120,130,.12)}.daylist>a.on,.daylist>a.on:hover{background:#101728;color:#fff}.daylist>a.lk{margin:12px 12px 0;align-self:flex-start}
+.lesson{padding:38px 46px;min-width:0}.lesson>h1{font-size:34px;line-height:1.2;margin-bottom:6px}
+.rich{line-height:1.7;overflow-wrap:break-word}.rich h2,.handin h2{font-size:21px;margin:30px 0 8px}.rich h3{font-size:17px;margin:20px 0 6px}
+.rich p{margin-top:12px;white-space:pre-line}.rich ul,.rich ol{padding-left:22px;margin-top:10px}.rich li{margin-top:4px}
+.rich :not(pre)>code{font:.88em ui-monospace,Menlo,Consolas,monospace;background:rgba(120,120,130,.16);border-radius:5px;padding:1px 6px}
+.codebox{margin:14px 0;border-radius:12px;overflow:hidden;background:#101728;color:#e8eaf2;border:1px solid #2c344b}
+.codebar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 14px;font-size:13px;border-bottom:1px solid #2c344b;color:#aeb4c6}
+.codebar button{background:none;border:1px solid #47506a;color:#e8eaf2;border-radius:7px;font:600 12px Inter,sans-serif;padding:4px 11px;cursor:pointer}
+.codebox pre{margin:0;padding:14px 18px;overflow-x:auto;font:14px/1.65 ui-monospace,Menlo,Consolas,monospace}
+.practice{margin-top:30px;border:1px solid #fb923c;border-radius:12px;padding:18px 22px}.practice h2{margin:0}
+.tryit{margin-top:24px;border:1px solid #e2dfd8;border-radius:12px;padding:16px}
+.trybar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.trybar h3{margin:0}.trybar span{display:flex;align-items:center;gap:16px}
+.trygrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:12px}
+.trygrid label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600;margin-bottom:8px}
+.trygrid textarea{width:100%;font:13.5px/1.6 ui-monospace,Menlo,Consolas,monospace;font-weight:400;white-space:pre;tab-size:2;resize:vertical}
+.trygrid iframe{width:100%;min-height:260px;flex:1;background:#fff;border:1px solid #d8d6d0;border-radius:10px}
+.handin{margin-top:10px}.docnext{display:flex;justify-content:flex-end;margin-top:30px}
+html.dk .tryit{border-color:#2c344b}
+@media(max-width:860px){.docs{grid-template-columns:minmax(0,1fr);gap:14px}.daylist{position:static}.lesson{padding:22px 18px}.lesson>h1{font-size:27px}.trygrid{grid-template-columns:minmax(0,1fr)}}
+html.dk .daylist>a.on,html.dk .daylist>a.on:hover{background:#2b344e}

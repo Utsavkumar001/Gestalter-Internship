@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../supabase'
 import { dueText, showDate, todayIST } from '../util'
@@ -8,7 +8,7 @@ import { Btn, Linked, PageLoading, Saved, toast, useBusy, useDraft } from '../ui
 const STATUS = { submitted: 'Submitted', under_review: 'Under review', done: 'Done', redo: 'Redo' }
 const KIND = { lesson: 'lesson', assignment: 'assignment', mini: 'mini project', final: 'final project' }
 
-function Quiz({ enrolment, item }) {
+export function Quiz({ enrolment, item }) {
   const [questions, setQuestions] = useState(null)
   const [answers, setAnswers] = useState({})
   const [result, setResult] = useState('')
@@ -37,7 +37,7 @@ function Quiz({ enrolment, item }) {
   )
 }
 
-function Task({ enrolment, item, reload }) {
+export function Task({ enrolment, item, reload }) {
   const { profile } = useAuth()
   const [url, setUrl, clearUrl, saved] = useDraft(`${profile.id}:task:${item.item_id}`, item.github_url ?? '')
   const [error, setError] = useState('')
@@ -115,12 +115,11 @@ export function Learn() {
           {plan.map((item, i) => (
             <article className={`surf pad${item.closed && item.status !== 'done' ? ' closed' : ''}${i ? ' gap' : ''}`} key={item.item_id}
               id={plan.findIndex((x) => x.week === item.week) === i ? `week-${item.week}` : undefined}>
-              <p className="mu" style={{ fontSize: 14 }}>{item.kind === 'final' ? 'Final project' : <>Week {item.week}, {KIND[item.kind]}</>}</p>
+              <p className="mu" style={{ fontSize: 14 }}>{item.kind === 'final' ? 'Final project' : <>Week {item.week}, {item.kind === 'lesson' ? `Day ${item.day ?? 1}` : KIND[item.kind]}</>}</p>
               <h3>{item.title}</h3>
               {!item.unlocked ? <p className="mu" style={{ marginTop: 6 }}>Opens on {showDate(item.unlocks_on)}{item.kind === 'final' && ' (your last week)'}</p> : (
                 <>
-                  {item.body && <p className="mu body-text"><Linked text={item.body} /></p>}
-                  {item.has_quiz && <Quiz enrolment={id} item={item.item_id} />}
+                  <div style={{ marginTop: 10 }}><Link className="lk" to={`/docs/${id}/${item.item_id}`}>{item.kind === 'lesson' ? 'Read the lesson' : 'Read the brief'}</Link></div>
                   {item.kind !== 'lesson' && <Task enrolment={id} item={item} reload={load} />}
                 </>
               )}

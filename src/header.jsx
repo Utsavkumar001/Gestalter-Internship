@@ -88,10 +88,11 @@ function Bell({ userId }) {
 
 export function Header({ onLogout }) {
   const { session, profile } = useAuth()
+  const docs = useLocation().pathname.startsWith('/docs/')
   return (
     <header className="top">
       <div className="wrap bar">
-        <Link to="/" className="brand"><Logo /><span>Gestalter <span className="mu" style={{ fontWeight: 600 }}>Internships</span></span></Link>
+        <Link to="/" className="brand"><Logo /><span>Gestalter <span className="mu" style={{ fontWeight: 600 }}>{docs ? 'Studio Docs' : 'Internships'}</span></span></Link>
         <Switch />
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 14 }}>
           <Theme />

@@ -27,7 +27,7 @@ function Content({ domain, batches }) {
   const formRef = useRef(null)
   useEffect(() => { if (editing) formRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [editing])
   const load = () => current && supabase.from('items').select('*, quiz_questions(question, options, answer)')
-    .eq('batch_id', current).eq('domain_slug', domain).order('week').order('id').then(({ data }) => setItems(data ?? []))
+    .eq('batch_id', current).eq('domain_slug', domain).order('week').order('day').order('id').then(({ data }) => setItems(data ?? []))
   useEffect(() => { setEditing(null); setMessage(''); load() }, [current, domain])
   useEffect(() => { setEditing(null); setMessage('') }, [duration])
   // what students of the chosen duration see
@@ -43,7 +43,7 @@ function Content({ domain, batches }) {
     const week = v.kind === 'final' ? duration : Number(v.week)
     // an edited item keeps who it is for; content added before durations stays shared
     const forDuration = v.kind === 'final' ? week : editing?.id ? editing.duration : duration
-    const row = { batch_id: current, domain_slug: domain, week, duration: forDuration, kind: v.kind, title: v.title.trim(), body: v.body }
+    const row = { batch_id: current, domain_slug: domain, week, duration: forDuration, day: v.kind === 'lesson' ? Number(v.day) : null, kind: v.kind, title: v.title.trim(), body: v.body }
     const query = editing?.id ? supabase.from('items').update(row).eq('id', editing.id) : supabase.from('items').insert(row)
     const { data, error } = await query.select('id').single()
     if (error) return setMessage(error.code === '23505' ? 'That duration already has a final project.' : error.message)
@@ -88,7 +88,7 @@ function Content({ domain, batches }) {
             {shown.length === 0 && <p className="mu" style={{ marginTop: 14 }}>Nothing added for {duration} weeks yet.</p>}
             {shown.map((i) => (
               <div className="row" key={i.id}>
-                <span className="break"><b>{i.kind === 'final' ? 'Final project' : `Week ${i.week}`}</b> {i.title}{KIND[i.kind] && `, ${KIND[i.kind]}`}{' '}
+                <span className="break"><b>{i.kind === 'final' ? 'Final project' : `Week ${i.week}`}</b> {i.title}{KIND[i.kind] && `, ${i.kind === 'lesson' && i.day ? `day ${i.day}` : KIND[i.kind]}`}{' '}
                   {i.kind === 'mini' && <span className="chip" style={{ margin: 0 }}>Mini project</span>}
                   {i.kind !== 'final' && i.duration === null && <span className="mu">(all durations)</span>}</span>
                 <span><button type="button" className="lk" onClick={() => setEditing(i)}>Edit</button> &nbsp; <button type="button" className="lk" onClick={() => remove(i)}>Delete</button></span>
@@ -116,8 +116,9 @@ function Content({ domain, batches }) {
                   <option value="lesson">Lesson</option><option value="assignment">Assignment</option><option value="mini">Mini project</option><option value="final">Final project</option>
                 </select></label>
                 <label className="fld">Week (a final project uses week {duration})<input type="number" name="week" min="1" max={duration} defaultValue={editing?.week ?? 1} required /></label>
+                <label className="fld">Day (lessons only, 1 to 5)<input type="number" name="day" min="1" max="5" defaultValue={editing?.day ?? 1} required /></label>
                 <label className="fld">Title<input name="title" defaultValue={editing?.title} required /></label>
-                <label className="fld">Details<textarea name="body" rows={6} defaultValue={editing?.body} /></label>
+                <label className="fld">Details (## heading, - list, ``` code box)<textarea name="body" rows={6} defaultValue={editing?.body} /></label>
                 <label className="fld">Quiz (optional): question | option | *correct option<textarea name="quiz" rows={3} defaultValue={quizText} /></label>
                 {message && <p className="err" role="alert">{message}</p>}
                 <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
