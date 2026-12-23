@@ -68,8 +68,10 @@ function Code({ lang, name, code }) {
 }
 
 // the frame has no access to the site: it cannot read the login or anything else
+// a "#section" link must scroll inside the frame, not open the site there
+const jumps = `<script>addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a) return; e.preventDefault(); const t = document.getElementById(a.getAttribute('href').slice(1)); if (t) t.scrollIntoView() })<\/script>`
 const page = ({ html = '', css = '', js = '' }) =>
-  `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style>${html}<script>${js.replace(/<\/script/gi, '<\\/script')}<\/script>`
+  `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style>${jumps}${html}<script>${js.replace(/<\/script/gi, '<\\/script')}<\/script>`
 
 function Try({ blocks, id }) {
   const start = Object.fromEntries(blocks.filter((b) => b.type === 'code').map((b) => [b.lang, b.code]))
