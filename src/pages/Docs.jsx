@@ -9,6 +9,7 @@ import { Rich } from '../rich'
 import { Quiz, Task } from './Learn'
 
 const dayName = (i) => (i.kind === 'lesson' ? `Day ${i.day ?? 1}` : i.kind === 'final' ? 'Final project' : 'Friday')
+const workName = (i) => (i.kind === 'mini' ? 'Mini project' : 'Assignment')
 
 export function Docs() {
   const { id, item } = useParams()
@@ -23,13 +24,13 @@ export function Docs() {
   if (!now) return <p className="wrap page">This lesson was not found. <Link className="lk" to={`/learn/${enrolment}`}>Weekly plan</Link></p>
   const week = plan.filter((x) => x.week === now.week)
   const next = plan[at + 1]
-  const nextLabel = next && (next.week !== now.week ? `Week ${next.week}` : next.kind === 'lesson' ? dayName(next) : next.kind === 'final' ? 'Final project' : 'Assignment')
+  const nextLabel = next && (next.week !== now.week ? `Week ${next.week}` : next.kind === 'lesson' ? dayName(next) : next.kind === 'final' ? 'Final project' : workName(next))
   return (
     <div className="wrap page docs">
       <nav className="surf daylist" aria-label={`Week ${now.week}`}>
         <h3>Week {now.week}</h3>
         {week.map((x) => {
-          const words = <><b>{dayName(x)}</b>{x.kind === 'lesson' || x.kind === 'final' ? x.title : `Assignment: ${x.title}`}{!x.unlocked && <small>Opens {shortDate(x.unlocks_on)}</small>}</>
+          const words = <><b>{dayName(x)}</b>{x.kind === 'lesson' || x.kind === 'final' ? x.title : `${workName(x)}: ${x.title}`}{!x.unlocked && <small>Opens {shortDate(x.unlocks_on)}</small>}</>
           return x.unlocked
             ? <Link key={x.item_id} to={`/docs/${enrolment}/${x.item_id}`} className={x.item_id === now.item_id ? 'on' : ''} aria-current={x.item_id === now.item_id ? 'page' : undefined}>{words}</Link>
             : <span key={x.item_id}>{words}</span>
