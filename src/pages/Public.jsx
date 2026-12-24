@@ -5,7 +5,7 @@ import { DOMAINS, FEES, FEE_NOTE } from '../data'
 import { PLANS, isMini } from '../plans'
 import { supabase } from '../supabase'
 import { homeFor, useAuth } from '../auth'
-import { showDate } from '../util'
+import { rememberNext, showDate } from '../util'
 
 // fees come from the database when connected, so they match what students are charged
 function useFees() {
@@ -21,7 +21,7 @@ function useFees() {
 function useStart() {
   const { session, profile } = useAuth()
   return (query = '') => {
-    if (!session) return { to: '/signup', label: 'Create your account' }
+    if (!session) return { to: '/signup', label: 'Create your account', onClick: () => query && rememberNext(`/enrol${query}`) }
     if (profile?.role === 'student') return { to: `/enrol${query}`, label: 'Enrol now' }
     return { to: homeFor(profile?.role), label: 'Go to my account' }
   }
@@ -72,7 +72,7 @@ export function Unpaid() {
         <h2>Duration and fee</h2>
         <div className="surf" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 1, background: '#e7e4dc', overflow: 'hidden', marginTop: 24 }}>
           {fees.map(([weeks, amount]) => (
-            <Link key={weeks} className="press tile" to={start(`?weeks=${weeks}`).to} style={{ background: '#fdfcfa', padding: 24 }}>
+            <Link key={weeks} className="press tile" to={start(`?weeks=${weeks}`).to} onClick={start(`?weeks=${weeks}`).onClick} style={{ background: '#fdfcfa', padding: 24 }}>
               <span className="mu" style={{ display: 'block' }}>{weeks} weeks</span>
               <span className="disp" style={{ display: 'block', fontSize: 32 }}>₹{amount}</span>
             </Link>
@@ -117,7 +117,7 @@ function Sample({ name, weeks, close }) {
       <div className="big">
         <div className="mc">
           <b>Certificate of Completion</b>Sample<span className="nm">Your Name</span>
-          <p>has successfully completed a {weeks}-week<br />{name} internship<br />at Gestalter Studio, from (start date) to (end date).</p>
+          <p>has successfully completed {Number(weeks) === 8 ? 'an' : 'a'} {weeks}-week<br />{name} internship<br />at Gestalter Studio, from (start date) to (end date).</p>
         </div>
         <button type="button" className="btn or" style={{ width: '100%' }} onClick={close} autoFocus>Close</button>
       </div>
@@ -141,6 +141,14 @@ export function Domain() {
   const [weeks, setWeeks] = useState(8)
   const [batches, setBatches] = useState([])
   const [open, setOpen] = useState(false)
+  const [options, setOptions] = useState([])
+  useEffect(() => {
+    let live = true
+    setOptions([])
+    supabase.from('final_options').select('id, title, summary').eq('domain_slug', slug).eq('duration', weeks).order('position')
+      .then(({ data }) => { if (live) setOptions(data ?? []) })
+    return () => { live = false }
+  }, [slug, weeks])
   useEffect(() => { supabase?.rpc('open_batches').then(({ data }) => setBatches(data ?? [])) }, [])
 
   const index = DOMAINS.findIndex((d) => d.slug === slug)
@@ -200,7 +208,7 @@ export function Domain() {
 
           <div>
             <h2>Week by week</h2>
-            <p className="mu" style={{ margin: '8px 0 18px' }}>Each week has a lesson, a practice quiz and one graded task. Orange weeks are mini projects.</p>
+            <p className="mu" style={{ margin: '8px 0 18px' }}>Each week has five daily lessons with quizzes, and one graded task. Orange weeks are mini projects.</p>
             <ol className="line ra" key={`${slug}-${weeks}`}>
               {plan.weeks.map(([lesson, task], i) => {
                 const n = i + 1
@@ -208,9 +216,9 @@ export function Domain() {
                   <li key={n} className={`wk${isMini(n) ? ' mini' : ''}${n === weeks ? ' last' : ''}`} style={{ animationDelay: `${Math.min(i * 45, 500)}ms` }}>
                     <span className="node">{n}</span>
                     <div className="card">
-                      <div><small>Week {n} lesson</small><strong>{lesson}</strong></div>
+                      <div><small>Week {n} lessons</small><strong>{lesson}</strong></div>
                       <div><small>{isMini(n) ? 'Mini project' : 'Graded task'}</small><strong>{task}</strong></div>
-                      {n === weeks && <p className="opens">Final project opens this week.</p>}
+                      {n === weeks && <p className="opens">Final project is due this week.</p>}
                     </div>
                   </li>
                 )
@@ -222,8 +230,13 @@ export function Domain() {
 
       <section className="fin">
         <p style={{ color: '#fda55c', fontWeight: 600 }}>Final project for {weeks} weeks</p>
-        <h3>{plan.final}</h3>
-        <p style={{ color: '#c9cdd8', marginTop: 18, maxWidth: 560 }}>One project at the end to show what you learnt. You submit it as a GitHub repository link.</p>
+        <h3>{options.length ? `Choose one of ${options.length} projects` : plan.final}</h3>
+        {options.length > 0 && (
+          <ul style={{ color: '#c9cdd8', marginTop: 18, paddingLeft: 20, maxWidth: 640 }}>
+            {options.map((o) => <li key={o.id} style={{ marginBottom: 8 }}><b style={{ color: '#fff' }}>{o.title}</b>: {o.summary}</li>)}
+          </ul>
+        )}
+        <p style={{ color: '#c9cdd8', marginTop: 18, maxWidth: 560 }}>You build one final project to show what you learnt, and submit it as a GitHub repository link. It opens on the day your batch starts.</p>
       </section>
 
       <section className="sec">
@@ -234,11 +247,11 @@ export function Domain() {
           <div className="step"><span className="n">3</span><h3>Done, or redo</h3><p className="mu">It is marked done, or sent back for you to improve. Work closes 14 days after its due date.</p></div>
         </div>
         <h2 style={{ marginTop: 72 }}>Documents you get</h2>
-        <div className="docs">
+        <div className="doclist">
           <article className="doc"><h3>Joining letter</h3><div className="ruled" /><p className="mu" style={{ marginTop: 'auto' }}>After you enrol.</p></article>
           <article className="doc">
             <h3>Certificate</h3>
-            <div className="mc"><b>Certificate of Completion</b><span className="nm">Your Name</span><p>has successfully completed a {weeks}-week<br />{d.name} internship<br />at Gestalter Studio</p></div>
+            <div className="mc"><b>Certificate of Completion</b><span className="nm">Your Name</span><p>has successfully completed {Number(weeks) === 8 ? 'an' : 'a'} {weeks}-week<br />{d.name} internship<br />at Gestalter Studio</p></div>
             <button type="button" className="btn lt" style={{ marginBottom: 14 }} onClick={() => setOpen(true)}>View sample</button>
             <p className="mu" style={{ marginTop: 'auto' }}>After your duration ends, with at least 75% of tasks and the final project.</p>
           </article>
@@ -267,12 +280,12 @@ export function Domain() {
         </div>
         <div className="surf join">
           <h2>{d.name}, {weeks} weeks</h2><p className="mu" style={{ margin: '10px 0 22px' }}>Commitment fee {fee}</p>
-          <Link to={join.to} className="btn or" style={{ width: '100%' }}>{join.label}</Link>
+          <Link to={join.to} onClick={join.onClick} className="btn or" style={{ width: '100%' }}>{join.label}</Link>
         </div>
       </section>
 
       {open && <Sample name={d.name} weeks={weeks} close={() => setOpen(false)} />}
-      <JoinBar><div><b>{d.name}, {weeks} weeks</b>{fee}</div><Link to={join.to} className="btn or">{join.label}</Link></JoinBar>
+      <JoinBar><div><b>{d.name}, {weeks} weeks</b>{fee}</div><Link to={join.to} onClick={join.onClick} className="btn or">{join.label}</Link></JoinBar>
     </div>
   )
 }

@@ -1,4 +1,13 @@
 import { DOMAINS } from './data'
+// the course a visitor picked before signing up, kept for a week
+export const rememberNext = (path) => { try { localStorage.setItem('gi-next', JSON.stringify([path, Date.now()])) } catch { /* private window */ } }
+export const nextPath = () => {
+  try {
+    const [path, at] = JSON.parse(localStorage.getItem('gi-next'))
+    return path.startsWith('/enrol') && Date.now() - at < 7 * 86400000 ? path : null
+  } catch { return null }
+}
+export const forgetNext = () => { try { localStorage.removeItem('gi-next') } catch { /* private window */ } }
 export const showDate = (d) =>
   new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 export const addWeeks = (d, weeks) => {

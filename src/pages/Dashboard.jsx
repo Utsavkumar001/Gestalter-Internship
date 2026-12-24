@@ -15,7 +15,7 @@ function weeks(e, start, plan) {
     const last = n === e.weeks
     const now = todayIST() >= opens && todayIST() < addWeeks(start, n)
     let state = '', label = 'Open'
-    if (todayIST() < opens) { state = 'lock'; label = `Opens ${shortDate(opens)}` }
+    if (todayIST() < start) { state = 'lock'; label = `Opens ${shortDate(start)}` }
     else if (tasks.some((i) => i.status === 'redo')) { state = 'redo'; label = 'Redo' }
     else if (tasks.length && tasks.every((i) => i.status === 'done')) { state = 'done'; label = 'Done' }
     else if (tasks.length && tasks.every((i) => i.status)) label = 'Sent for review'
@@ -44,7 +44,7 @@ function Internship({ e }) {
   const final = tasks.find((i) => i.kind === 'final')
   const finalState = final && ({ submitted: 'Sent for review', under_review: 'Under review', done: 'Done', redo: 'Redo' }[final.status]
     ?? (!final.unlocked ? `Opens ${shortDate(final.unlocks_on)}` : final.closed ? 'Closed' : 'Not submitted'))
-  const next = tasks.filter((i) => i.status !== 'done' && i.due_on >= todayIST()).sort((x, y) => x.due_on.localeCompare(y.due_on))[0]
+  const next = tasks.filter((i) => (!i.status || i.status === 'redo') && i.due_on >= todayIST()).sort((x, y) => x.due_on.localeCompare(y.due_on))[0]
   const left = daysUntil(addWeeks(start, e.weeks))
   return (
     <>

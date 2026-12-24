@@ -16,6 +16,9 @@ export function Docs() {
   const enrolment = Number(id)
   const { profile } = useAuth()
   const [plan, setPlan] = useState(null)
+  // on a phone the list of days stays folded until asked for
+  const [days, setDays] = useState(false)
+  useEffect(() => { setDays(false) }, [item])
   const load = useCallback(() => supabase.rpc('my_plan', { p_enrolment: enrolment }).then(({ data }) => setPlan(data ?? [])), [enrolment])
   useEffect(() => { load() }, [load])
   if (!plan) return <PageLoading />
@@ -27,7 +30,11 @@ export function Docs() {
   const nextLabel = next && (next.week !== now.week ? `Week ${next.week}` : next.kind === 'lesson' ? dayName(next) : next.kind === 'final' ? 'Final project' : workName(next))
   return (
     <div className="wrap page docs">
-      <nav className="surf daylist" aria-label={`Week ${now.week}`}>
+      <nav className={`surf daylist${days ? ' show' : ''}`} aria-label={`Week ${now.week}`}>
+        <button type="button" className="daybar" aria-expanded={days} onClick={() => setDays(!days)}>
+          <b>Week {now.week}, {dayName(now)}{now.kind === 'lesson' && ` of ${week.filter((x) => x.kind === 'lesson').length}`}</b>
+          <span className="mu">{days ? 'Close' : 'All days'}</span>
+        </button>
         <h3>Week {now.week}</h3>
         {week.map((x) => {
           const words = <><b>{dayName(x)}</b>{x.kind === 'lesson' || x.kind === 'final' ? x.title : `${workName(x)}: ${x.title}`}{!x.unlocked && <small>Opens {shortDate(x.unlocks_on)}</small>}</>
@@ -44,7 +51,7 @@ export function Docs() {
           <>
             <Rich text={now.body} id={`${profile.id}:${now.item_id}`} />
             {now.has_quiz && <Quiz enrolment={enrolment} item={now.item_id} />}
-            {now.kind !== 'lesson' && <div className="handin"><h2>Submit your work</h2><Task enrolment={enrolment} item={now} reload={load} /></div>}
+            {now.kind !== 'lesson' && <div className="handin"><h2>{now.kind === 'final' ? 'Choose and submit' : 'Submit your work'}</h2><Task enrolment={enrolment} item={now} reload={load} showBrief={now.kind === 'final'} /></div>}
           </>
         )}
         {next?.unlocked && <div className="docnext"><Link className="btn" to={`/docs/${enrolment}/${next.item_id}`}>Next: {nextLabel}</Link></div>}

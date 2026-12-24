@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../supabase'
-import { addWeeks, domainName, showDate } from '../util'
+import { addDays, domainName, showDate } from '../util'
 import { Logo, PageLoading } from '../ui'
 
 const paidDate = (at) => showDate(new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))
@@ -56,8 +56,8 @@ export function JoiningLetter() {
         <p>Date: {paidDate(e.paid_at)}</p>
       </div>
       <p>Dear {e.name_on_certificate},</p>
-      <p>You are enrolled in the <b>{domainName(e.domain_slug)}</b> unpaid internship at Gestalter Studio for <b>{e.weeks} weeks</b>, from {showDate(start)} to {showDate(addWeeks(start, e.weeks))}.</p>
-      <p>Your lessons and assignments open week by week on your student dashboard. Plan for about 6 hours of work each week.</p>
+      <p>You are enrolled in the <b>{domainName(e.domain_slug)}</b> unpaid internship at Gestalter Studio for <b>{e.weeks} weeks</b>, from {showDate(start)} to {showDate(addDays(start, e.weeks * 7 - 1))}.</p>
+      <p>All lessons, assignments and projects open on your student dashboard on the day your batch starts. Plan for about 6 hours of work each week.</p>
       <p>A certificate is issued after the duration ends if you complete at least 75% of the assignments and the final project. A Letter of Recommendation needs all the assignments and the final project.</p>
       <p>We wish you a good internship.</p>
       {signer ? (

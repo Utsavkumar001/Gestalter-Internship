@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { homeFor, useAuth } from '../auth'
-import { Btn, DraftForm, clearDraft, toast, useBusy } from '../ui'
+import { Btn, DraftForm, Loading, clearDraft, toast, useBusy } from '../ui'
 import { supabase } from '../supabase'
 import { DOMAINS } from '../data'
+import { nextPath } from '../util'
 import { Teach } from './Teach'
 import { Certificates, Log, Overview, StudentList } from './Students'
 import { Batches, Coupons, Flagged } from './Manage'
@@ -27,7 +28,7 @@ export function Profile() {
       clearDraft(draft)
       await reload()
       toast('Profile saved.')
-      navigate(from || homeFor(profile.role), { replace: true })
+      navigate(from || (profile.role === 'student' && nextPath()) || homeFor(profile.role), { replace: true })
     })
   }
   const field = (name, label, props) => (
@@ -142,7 +143,15 @@ function Admins() {
 const TABS = ['Overview', 'Students', 'Batches', 'Coupons', 'Certificates', 'Teaching', 'Admins', 'Log']
 
 function MainTeaching() {
-  const [domain, setDomain] = useState(DOMAINS[0].slug)
+  const [domain, setDomain] = useState(null)
+  // open on a domain that has work waiting, unless the admin has already picked one
+  useEffect(() => {
+    supabase.rpc('review_queue').then(({ data }) => {
+      const waiting = (data ?? []).filter((r) => r.status === 'submitted' || r.status === 'under_review').map((r) => r.domain_slug)
+      setDomain((now) => now ?? DOMAINS.find((d) => waiting.includes(d.slug))?.slug ?? DOMAINS[0].slug)
+    })
+  }, [])
+  if (!domain) return <Loading />
   return (
     <>
       <label className="fld" style={{ maxWidth: 320, marginBottom: 18 }}>Domain<select value={domain} onChange={(e) => setDomain(e.target.value)}>{DOMAINS.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}</select></label>

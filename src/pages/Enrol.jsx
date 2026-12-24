@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../supabase'
 import { DOMAINS, FEES, FEE_NOTE } from '../data'
-import { showDate } from '../util'
+import { forgetNext, showDate } from '../util'
 import { Btn, PageLoading, Saved, shake, toast, useDraft } from '../ui'
 
 const loadCheckout = () => new Promise((resolve, reject) => {
@@ -40,6 +40,12 @@ export function Enrol() {
       .then(({ data }) => data?.length && setFees(data.map((f) => [f.weeks, f.amount_inr])))
   }, [])
   const [applied, setApplied] = useState('')
+  const [mine, setMine] = useState([])
+  useEffect(() => {
+    forgetNext()
+    supabase.from('enrolments').select('batch_id, domain_slug').eq('user_id', profile.id).eq('status', 'paid')
+      .then(({ data }) => setMine(data ?? []))
+  }, [profile.id])
   const [price, setPrice] = useState(null)
   const [state, setState] = useState({ busy: false, error: '', result: '' })
 
@@ -52,6 +58,7 @@ export function Enrol() {
 
   const open = (batches ?? []).filter((b) => b.domain_slug === form.domain)
   const chosen = open.find((b) => String(b.batch_id) === form.batch) ?? open.find((b) => b.seats_left > 0)
+  const joined = chosen && mine.some((m) => m.batch_id === chosen.batch_id && m.domain_slug === form.domain)
   const set = (key) => (e) => {
     setForm({ ...form, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
     if (['domain', 'batch', 'weeks'].includes(key)) { setApplied(''); setPrice(null) }
@@ -154,6 +161,7 @@ export function Enrol() {
               ))}
             </select></label>
             {!chosen && <p className="note" style={{ marginTop: 10 }}>No batch is open for this domain right now. Please choose another domain or check again later.</p>}
+            {joined && <p className="note" style={{ marginTop: 10 }}>You are already enrolled in this course for this batch. <Link className="lk" to="/dashboard">Go to your dashboard</Link></p>}
             <p className="fld" id="weeks-label" style={{ marginTop: 20 }}>Duration</p>
             <div className="choices" role="radiogroup" aria-labelledby="weeks-label">
               {fees.map(([w, a]) => (
@@ -186,7 +194,7 @@ export function Enrol() {
             <label className="clickrow accept" style={{ fontSize: 14, margin: '14px 0 18px' }}><input type="checkbox" checked={form.accepted} onChange={set('accepted')} />
               I accept that the fee is non-refundable and that the certificate depends on completing my work.</label>
             {state.error && <p className="err" role="alert" style={{ marginBottom: 12 }}>{state.error}</p>}
-            <Btn type="submit" className="or" busy={state.busy} disabled={!chosen} style={{ width: '100%' }}>Pay and enrol</Btn>
+            <Btn type="submit" className="or" busy={state.busy} disabled={!chosen || joined} style={{ width: '100%' }}>Pay and enrol</Btn>
           </div>
         </div>
       </form>

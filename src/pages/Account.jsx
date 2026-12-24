@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { googleEnabled, supabase } from '../supabase'
 import { Btn, Password, toast } from '../ui'
 import { homeFor, useAuth } from '../auth'
+import { nextPath } from '../util'
 
 function useSubmit(action) {
   const [state, setState] = useState({ busy: false, error: '', done: '' })
@@ -57,7 +58,7 @@ function useRedirect() {
   if (!session || !profile) return null
   const incomplete = profile.role === 'student' && !(profile.phone && profile.college)
   if (incomplete) return <Navigate to="/profile" state={{ from }} replace />
-  return <Navigate to={from || homeFor(profile.role)} replace />
+  return <Navigate to={from || (profile.role === 'student' && nextPath()) || homeFor(profile.role)} replace />
 }
 
 export function Login() {

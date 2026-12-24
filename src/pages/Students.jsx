@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { DOMAINS } from '../data'
-import { domainName, downloadCSV, showDate, todayIST } from '../util'
+import { addWeeks, domainName, downloadCSV, showDate, todayIST } from '../util'
 import { Btn, DraftForm, Loading, clearDraft, party, toast, useBusy } from '../ui'
 
 function useStudents() {
@@ -24,15 +24,16 @@ export function Overview() {
   useEffect(() => { supabase.rpc('review_queue').then(({ data }) =>
     setPending((data ?? []).filter((r) => r.status === 'submitted' || r.status === 'under_review').length)) }, [])
   const paid = students.filter((s) => s.status === 'paid')
-  const tiles = [['Enrolled', paid.length], ['Waiting for review', pending], ['Fees received', `₹${students.reduce((n, s) => n + s.amount_inr, 0)}`], ['Inactive', paid.filter((s) => s.inactive).length]]
-  const upcoming = batches.filter((b) => b.start_date >= todayIST())
+  const tiles = [['Enrolled', paid.length], ['Waiting for review', pending], ['Fees received', `₹${students.filter((s) => s.status === 'paid' || s.status === 'removed').reduce((n, s) => n + s.amount_inr, 0)}`], ['Inactive', paid.filter((s) => s.inactive).length]]
+  // a batch stays here while its longest course (20 weeks) is still running
+  const current = batches.filter((b) => addWeeks(b.start_date, 20) > todayIST())
   return (
     <section>
       <div className="surf pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 24 }}>
         {tiles.map(([k, v]) => <div key={k}><p className="mu" style={{ fontSize: 14 }}>{k}</p><p className="disp" style={{ fontSize: 34 }}>{v}</p></div>)}
       </div>
-      {upcoming.length === 0 && <div className="surf pad gap"><p className="mu">No open or upcoming batch.</p></div>}
-      {upcoming.map((b) => (
+      {current.length === 0 && <div className="surf pad gap"><p className="mu">No running or upcoming batch.</p></div>}
+      {current.map((b) => (
         <div className="surf pad gap" key={b.id}>
           <h3>Seats in the batch starting {showDate(b.start_date)}</h3>
           {b.batch_domains.map((d) => {
@@ -75,7 +76,9 @@ export function StudentList() {
   const remove = (s) => { if (confirm(`Remove ${s.student} from this internship? The fee is not refunded.`)) run('remove_student', { p_enrolment: s.enrolment_id }, () => 'Student removed.') }
   const coupon = (s) => {
     const percent = Number(prompt('Discount % for their next internship (1 to 98)'))
-    if (percent) run('personal_coupon', { p_enrolment: s.enrolment_id, p_percent: percent }, (code) => { setMessage(`Coupon ${code} created for ${s.student}. Send it to them.`); return 'Coupon created.' })
+    if (!percent) return
+    if (!Number.isInteger(percent) || percent < 1 || percent > 98) return toast('Enter a whole number from 1 to 98.', 'error')
+    run('personal_coupon', { p_enrolment: s.enrolment_id, p_percent: percent }, (code) => { setMessage(`Coupon ${code} created for ${s.student}. Send it to them.`); return 'Coupon created.' })
   }
   const remind = () => once(async () => {
     const { data, error } = await supabase.functions.invoke('send-emails', { body: {} })
@@ -110,7 +113,7 @@ export function StudentList() {
       {loading ? <div className="surf pad"><Loading /></div> : <p className="mu" style={{ marginBottom: 10 }}>{shown.length} students</p>}
       {shown.length > 0 && (
         <div className="surf tw" style={{ overflow: 'auto' }}>
-          <table className="t">
+          <table className="t cards">
             <thead><tr><th scope="col" style={{ width: '30%' }}>Student</th><th scope="col" style={{ width: '18%' }}>Domain</th><th scope="col" style={{ width: '13%' }}>Progress</th><th scope="col" style={{ width: '12%' }}>Status</th><th scope="col" style={{ width: '27%' }}>Actions</th></tr></thead>
             <tbody>
               {shown.map((s) => (
@@ -138,9 +141,9 @@ export function StudentList() {
       <h3 style={{ margin: '30px 0 12px' }}>Coupon usage</h3>
       {usage.length === 0 ? <p className="mu">No coupon has been used.</p> : (
         <div className="surf tw" style={{ overflow: 'auto' }}>
-          <table className="t">
+          <table className="t cards">
             <thead><tr><th scope="col" style={{ width: '40%' }}>Code</th><th scope="col" style={{ width: '30%' }}>Uses</th><th scope="col" style={{ width: '30%' }}>Fees received</th></tr></thead>
-            <tbody>{usage.map((u) => <tr key={u.code}><td>{u.code}</td><td>{u.uses}</td><td>₹{u.paid}</td></tr>)}</tbody>
+            <tbody>{usage.map((u) => <tr key={u.code}><td><b>{u.code}</b></td><td data-l="Uses">{u.uses}</td><td data-l="Fees received">₹{u.paid}</td></tr>)}</tbody>
           </table>
         </div>
       )}
@@ -179,6 +182,27 @@ export function Certificates() {
     toast(error ? error.message : 'Signature changed.', error ? 'error' : 'ok')
     load()
   }
+  const [signer, setSigner] = useState(null)
+  const readImage = (file) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file) })
+  const saveSigner = (e) => {
+    e.preventDefault()
+    const v = new FormData(e.target)
+    once(async () => {
+      const file = v.get('image')
+      if (file.size > 200000) return setMessage('Signature image must be under 200 KB.')
+      const row = { name: v.get('name'), title: v.get('title') }
+      if (file.size) row.image = await readImage(file)
+      const { error } = await supabase.from('signatories').update(row).eq('id', signer.id)
+      setMessage(error ? error.message : ''); if (!error) { toast('Signatory updated.'); setSigner(null) } load()
+    })
+  }
+  const removeSigner = async (s) => {
+    if (!confirm(`Remove ${s.name}?`)) return
+    const { error } = await supabase.from('signatories').delete().eq('id', s.id).eq('chosen', false)
+    toast(error ? error.message : 'Signatory removed.', error ? 'error' : 'ok')
+    if (signer?.id === s.id) setSigner(null)
+    load()
+  }
   const addSigner = (e) => {
     e.preventDefault()
     const form = e.target
@@ -186,7 +210,7 @@ export function Certificates() {
     const v = new FormData(form)
     const file = v.get('image')
     if (file.size > 200000) return setMessage('Signature image must be under 200 KB.')
-    const image = file.size ? await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(file) }) : ''
+    const image = file.size ? await readImage(file) : ''
     const { error } = await supabase.from('signatories').insert({ name: v.get('name'), title: v.get('title'), image, chosen: signers.length === 0 })
     setMessage(error ? error.message : ''); if (!error) { form.reset(); clearDraft('signatory'); toast('Signatory added.') } load()
     })
@@ -224,16 +248,31 @@ export function Certificates() {
         <div className="surf pad">
           <h3>Signature on new documents</h3>
           {signers.map((s) => (
-            <label className="clickrow" style={{ margin: '12px 0' }} key={s.id}><input type="radio" name="signer" checked={s.chosen} onChange={() => choose(s.id)} />{s.name}, {s.title}</label>
+            <div className="row keep" key={s.id}>
+              <label className="clickrow"><input type="radio" name="signer" checked={s.chosen} onChange={() => choose(s.id)} /><span className="break">{s.name}, {s.title}</span></label>
+              <span>{s.chosen && <span className="mu">In use &nbsp; </span>}<button type="button" className="lk" onClick={() => setSigner(s)}>Edit</button>
+                {!s.chosen && <> &nbsp; <button type="button" className="lk" onClick={() => removeSigner(s)}>Remove</button></>}</span>
+            </div>
           ))}
-          <DraftForm draft="signatory" onSubmit={addSigner}>
+          {signer && (
+            <form key={signer.id} onSubmit={saveSigner}>
+              <div className="stack sm" style={{ marginTop: 12 }}>
+                <h3>Edit signatory</h3>
+                <label className="fld">Name<input name="name" defaultValue={signer.name} required /></label>
+                <label className="fld">Title<input name="title" defaultValue={signer.title} required /></label>
+                <label className="fld">New signature image (leave empty to keep the current one)<input type="file" name="image" accept="image/png,image/jpeg" /></label>
+                <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Btn type="submit" busy={busy}>Save changes</Btn><button type="button" className="lk" onClick={() => setSigner(null)}>Cancel</button></div>
+              </div>
+            </form>
+          )}
+          {!signer && <DraftForm draft="signatory" onSubmit={addSigner}>
             <div className="stack sm" style={{ marginTop: 12 }}>
               <label className="fld">Name<input name="name" required /></label>
               <label className="fld">Title<input name="title" placeholder="Founder, Gestalter Studio" required /></label>
               <label className="fld">Signature image (PNG or JPG, under 200 KB)<input type="file" name="image" accept="image/png,image/jpeg" /></label>
               <div><Btn type="submit" className="lt" busy={busy}>Add signatory</Btn></div>
             </div>
-          </DraftForm>
+          </DraftForm>}
         </div>
       </div>
     </section>
@@ -242,14 +281,15 @@ export function Certificates() {
 
 export function Log() {
   const [list, setList] = useState(null)
-  useEffect(() => { supabase.from('activity_log').select('*').order('id', { ascending: false }).limit(200).then(({ data }) => setList(data ?? [])) }, [])
+  useEffect(() => { supabase.rpc('activity_list').then(({ data }) => setList(data ?? [])) }, [])
   if (list === null) return <div className="surf pad"><Loading /></div>
   if (!list.length) return <div className="surf pad"><p className="mu">No admin action yet.</p></div>
+  const when = (d) => new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
   return (
     <section className="surf tw" style={{ overflow: 'auto' }}>
-      <table className="t">
-        <thead><tr><th scope="col" style={{ width: '30%' }}>When</th><th scope="col" style={{ width: '35%' }}>Action</th><th scope="col" style={{ width: '35%' }}>Target</th></tr></thead>
-        <tbody>{list.map((a) => <tr key={a.id}><td>{new Date(a.created_at).toLocaleString('en-IN')}</td><td>{a.action.replace(/_/g, ' ')}</td><td className="break">{a.target}</td></tr>)}</tbody>
+      <table className="t cards">
+        <thead><tr><th scope="col" style={{ width: '22%' }}>When</th><th scope="col" style={{ width: '18%' }}>Who</th><th scope="col" style={{ width: '60%' }}>What happened</th></tr></thead>
+        <tbody>{list.map((a) => <tr key={a.id}><td>{when(a.created_at)}</td><td data-l="By">{a.who}</td><td className="break">{a.what}</td></tr>)}</tbody>
       </table>
     </section>
   )

@@ -78,12 +78,12 @@ export function DocumentPage() {
             <div style={{ textAlign: 'center' }}>
               <p style={{ marginTop: 22 }}>This is to certify that</p>
               <h2 className="break">{doc.name}</h2>
-              <p style={{ fontSize: 19, lineHeight: 2 }}>has successfully completed a <b style={{ whiteSpace: 'nowrap' }}>{doc.weeks}-week</b><br /><b>{doc.domain_name}</b> internship<br />at Gestalter Studio, from {period}.</p>
+              <p style={{ fontSize: 19, lineHeight: 2 }}>has successfully completed {doc.weeks === 8 ? 'an' : 'a'} <b style={{ whiteSpace: 'nowrap' }}>{doc.weeks}-week</b><br /><b>{doc.domain_name}</b> internship<br />at Gestalter Studio, from {period}.</p>
             </div>
           ) : (
             <div style={{ maxWidth: 640, margin: '26px auto 0' }}>
               <p>To whom it may concern,</p>
-              <p style={{ marginTop: 14 }}><b>{doc.name}</b> completed a {doc.weeks}-week internship in <b>{doc.domain_name}</b> at Gestalter Studio from {period}. During this period, {doc.name} completed all the assigned work and the final project.</p>
+              <p style={{ marginTop: 14 }}><b>{doc.name}</b> completed {doc.weeks === 8 ? 'an' : 'a'} {doc.weeks}-week internship in <b>{doc.domain_name}</b> at Gestalter Studio from {period}. During this period, {doc.name} completed all the assigned work and the final project.</p>
               <p style={{ marginTop: 14 }}>I recommend {doc.name} for opportunities in this field and wish them success.</p>
             </div>
           )}

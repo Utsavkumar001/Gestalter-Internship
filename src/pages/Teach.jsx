@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
-import { domainName, showDate } from '../util'
+import { domainName, showDate, todayIST } from '../util'
 import { FEES } from '../data'
 import { Btn, DraftForm, Loading, clearDraft, party, toast, useBusy } from '../ui'
 
@@ -19,11 +19,20 @@ function Content({ domain, batches }) {
   const [editing, setEditing] = useState(null)
   const [from, setFrom] = useState('')
   const [message, setMessage] = useState('')
-  const current = Number(batch || batches[0]?.id || 0)
+  // newest first, so the first one already started is the running batch
+  const running = batches.find((b) => b.start_date <= todayIST()) ?? batches[batches.length - 1]
+  const current = Number(batch || running?.id || 0)
   const [duration, setDuration] = useState(FEES[0][0])
   const { profile } = useAuth()
   const draft = `${profile.id}:item:${current}:${domain}:${duration}:${editing?.id ?? 'new'}`
   const [busy, once] = useBusy()
+  const [scope, setScope] = useState({ one: true, all: false })
+  const [deleting, setDeleting] = useState(null)
+  const [openWeeks, setOpenWeeks] = useState({})
+  const upcoming = batches.filter((b) => b.id !== current && b.start_date > todayIST())
+  const all = scope.all && upcoming.length > 0
+  const reset = () => { setScope({ one: true, all: false }); setDeleting(null) }
+  useEffect(reset, [editing, current, domain])
   const formRef = useRef(null)
   useEffect(() => { if (editing) formRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [editing])
   const load = () => current && supabase.from('items').select('*, quiz_questions(question, options, answer)')
@@ -43,25 +52,33 @@ function Content({ domain, batches }) {
     const week = v.kind === 'final' ? duration : Number(v.week)
     // an edited item keeps who it is for; content added before durations stays shared
     const forDuration = v.kind === 'final' ? week : editing?.id ? editing.duration : duration
-    const row = { batch_id: current, domain_slug: domain, week, duration: forDuration, day: v.kind === 'lesson' ? Number(v.day) : null, kind: v.kind, title: v.title.trim(), body: v.body }
-    const query = editing?.id ? supabase.from('items').update(row).eq('id', editing.id) : supabase.from('items').insert(row)
-    const { data, error } = await query.select('id').single()
+    const { error } = await supabase.rpc('save_item', {
+      p_id: editing?.id ?? null, p_batch: current, p_domain: domain, p_week: week, p_duration: forDuration, p_day: v.kind === 'lesson' ? Number(v.day) : null,
+      p_kind: v.kind, p_title: v.title.trim(), p_body: v.body, p_quiz: questions, p_this: scope.one, p_upcoming: all,
+    })
     if (error) return setMessage(error.code === '23505' ? 'That duration already has a final project.' : error.message)
-    await supabase.from('quiz_questions').delete().eq('item_id', data.id)
-    if (questions.length) {
-      const res = await supabase.from('quiz_questions').insert(questions.map((q) => ({ ...q, item_id: data.id })))
-      if (res.error) return setMessage(res.error.message)
-    }
     clearDraft(draft); form.reset(); setEditing(null); setMessage(''); toast('Saved.'); await load()
     })
   }
-  const remove = async (item) => {
-    if (!confirm(`Delete "${item.title}"?`)) return
-    const { error } = await supabase.from('items').delete().eq('id', item.id)
-    if (error) toast('Students have submitted work for this, so it cannot be deleted.', 'error')
-    else toast('Deleted.')
-    load()
-  }
+  const remove = () => once(async () => {
+    const { data, error } = await supabase.rpc('delete_item', { p_id: deleting, p_this: scope.one, p_upcoming: all })
+    if (error) return toast(error.message, 'error')
+    const { deleted, kept } = data[0]
+    if (kept) toast(`Deleted from ${deleted} batch(es). Kept in ${kept} where students have submitted work.`, 'error')
+    else toast(`Deleted from ${deleted} batch(es).`)
+    reset(); await load()
+  })
+  const boxes = (
+    <fieldset className="sel">
+      <legend style={{ fontWeight: 600, fontSize: 14 }}>Apply this change to</legend>
+      <label className="clickrow"><input type="checkbox" checked={scope.one} onChange={(e) => setScope({ ...scope, one: e.target.checked })} />
+        <span>This batch<small className="mu">Starts {showDate(batches.find((b) => b.id === current)?.start_date)}</small></span></label>
+      <label className="clickrow"><input type="checkbox" checked={all} disabled={!upcoming.length} onChange={(e) => setScope({ ...scope, all: e.target.checked })} />
+        <span>All upcoming batches<small className="mu">{upcoming.length ? upcoming.map((b) => `Starts ${showDate(b.start_date)}`).reverse().join(', ') : 'No other upcoming batch'}</small></span></label>
+      {!scope.one && !all && <p className="err">Choose at least one.</p>}
+    </fieldset>
+  )
+  const none = !scope.one && !all
   const copy = () => once(async () => {
     const { data, error } = await supabase.rpc('copy_content', { p_from: Number(from), p_to: current, p_domain: domain })
     if (error) toast(error.message, 'error')
@@ -86,12 +103,30 @@ function Content({ domain, batches }) {
               </select></label>
             </div>
             {shown.length === 0 && <p className="mu" style={{ marginTop: 14 }}>Nothing added for {duration} weeks yet.</p>}
-            {shown.map((i) => (
-              <div className="row" key={i.id}>
-                <span className="break"><b>{i.kind === 'final' ? 'Final project' : `Week ${i.week}`}</b> {i.title}{KIND[i.kind] && `, ${i.kind === 'lesson' && i.day ? `day ${i.day}` : KIND[i.kind]}`}{' '}
-                  {i.kind === 'mini' && <span className="chip" style={{ margin: 0 }}>Mini project</span>}
-                  {i.kind !== 'final' && i.duration === null && <span className="mu">(all durations)</span>}</span>
-                <span><button type="button" className="lk" onClick={() => setEditing(i)}>Edit</button> &nbsp; <button type="button" className="lk" onClick={() => remove(i)}>Delete</button></span>
+            {[...new Set(shown.map((i) => (i.kind === 'final' ? 'final' : i.week)))].sort((a, b) => (a === 'final') - (b === 'final') || a - b).map((w) => (
+              <div className="wkadmin" key={w}>
+                <button type="button" aria-expanded={Boolean(openWeeks[w])} onClick={() => setOpenWeeks({ ...openWeeks, [w]: !openWeeks[w] })}>
+                  <b>{w === 'final' ? 'Final project' : `Week ${w}`}</b><span className="mu">{openWeeks[w] ? 'Close' : 'Open'}</span>
+                </button>
+                {openWeeks[w] && shown.filter((i) => (w === 'final' ? i.kind === 'final' : i.kind !== 'final' && i.week === w)).map((i) => (
+                  <div key={i.id}>
+                    <div className="row keep">
+                      <span className="break">{i.title}{KIND[i.kind] && `, ${i.kind === 'lesson' && i.day ? `day ${i.day}` : KIND[i.kind]}`}{' '}
+                        {i.kind === 'mini' && <span className="chip" style={{ margin: 0 }}>Mini project</span>}
+                        {i.kind !== 'final' && i.duration === null && <span className="mu">(all durations)</span>}</span>
+                      <span><button type="button" className="lk" onClick={() => setEditing(i)}>Edit</button> &nbsp; <button type="button" className="lk" onClick={() => { setEditing(null); setScope({ one: true, all: false }); setDeleting(i.id) }}>Delete</button></span>
+                    </div>
+                    {deleting === i.id && (
+                      <div className="stack sm" style={{ margin: '0 0 14px' }}>
+                        {boxes}
+                        <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                          <Btn className="lt" busy={busy} disabled={none} onClick={remove}>Delete</Btn>
+                          <button type="button" className="lk" onClick={reset}>Cancel</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             ))}
             {batches.length > 1 && (
@@ -120,9 +155,10 @@ function Content({ domain, batches }) {
                 <label className="fld">Title<input name="title" defaultValue={editing?.title} required /></label>
                 <label className="fld">Details (## heading, - list, ``` code box)<textarea name="body" rows={6} defaultValue={editing?.body} /></label>
                 <label className="fld">Quiz (optional): question | option | *correct option<textarea name="quiz" rows={3} defaultValue={quizText} /></label>
+                {deleting === null && boxes}
                 {message && <p className="err" role="alert">{message}</p>}
                 <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-                  <Btn type="submit" busy={busy}>Save</Btn>
+                  <Btn type="submit" busy={busy} disabled={none || deleting !== null}>{scope.one && all ? 'Save to this and upcoming' : all ? 'Save to upcoming only' : 'Save'}</Btn>
                   {editing && <button type="button" className="lk" onClick={() => { clearDraft(draft); setEditing(null) }}>Cancel</button>}
                 </div>
               </div>
@@ -239,7 +275,7 @@ function Messages({ domain, batches, isMain }) {
         <div className="surf pad">
           <h3>Announcements</h3>
           {news.filter((n) => !n.domain_slug || n.domain_slug === domain).map((n) => (
-            <div className="row" key={n.id}><span className="break">{n.body} <span className="mu">({n.domain_slug ? domainName(n.domain_slug) : 'all domains'})</span></span>
+            <div className="row keep" key={n.id}><span className="break">{n.body} <span className="mu">({n.domain_slug ? domainName(n.domain_slug) : 'all domains'})</span></span>
               {(isMain || n.domain_slug) && <button type="button" className="lk" onClick={() => remove(n)}>Delete</button>}</div>
           ))}
           <DraftForm draft={`announce:${domain}`} onSubmit={post}>
