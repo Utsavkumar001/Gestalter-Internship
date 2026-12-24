@@ -86,7 +86,7 @@ export function Enrol() {
       new window.Razorpay({
         key: order.key, order_id: order.orderId, amount: order.amount, currency: 'INR',
         name: 'Gestalter Internships',
-        prefill: { name, email: profile.email, contact: profile.phone },
+        prefill: { name, email: profile.email, contact: /^\d{10}$/.test(profile.phone) ? '+91' + profile.phone : profile.phone },
         handler: async (response) => {
           try {
             const { status } = await call('verify-payment', response)
