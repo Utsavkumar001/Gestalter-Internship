@@ -96,7 +96,7 @@ export function Signup() {
       <form className="stack" onSubmit={f.submit}>
         <Field label="Full name (as it should appear on your certificate)" name="full_name" maxLength={100} autoComplete="name" />
         <Field label="Email" name="email" type="email" autoComplete="email" />
-        <Password label="Password (at least 8 characters)" name="password" minLength={8} autoComplete="new-password" />
+        <Password label="Password" name="password" rules minLength={8} autoComplete="new-password" />
         <Messages {...f} />
         <Btn type="submit" busy={f.busy}>Sign up</Btn>
       </form>
@@ -136,7 +136,7 @@ export function Reset() {
     <Box title="Set a new password">
       {session ? (
         <form className="stack" onSubmit={f.submit}>
-          <Password label="New password" name="password" minLength={8} autoComplete="new-password" />
+          <Password label="New password" name="password" rules minLength={8} autoComplete="new-password" />
           <Messages {...f} />
           <Btn type="submit" busy={f.busy}>Save</Btn>
         </form>

@@ -4,7 +4,7 @@ import { useAuth } from '../auth'
 import { supabase } from '../supabase'
 import { dueText, showDate, todayIST } from '../util'
 import { Rich } from '../rich'
-import { Btn, Linked, PageLoading, Saved, toast, useBusy, useDraft } from '../ui'
+import { Btn, Linked, PageLoading, Saved, Tick, toast, useBusy, useDraft } from '../ui'
 import { useKept } from '../kept'
 
 const STATUS = { submitted: 'Submitted', under_review: 'Under review', done: 'Done', redo: 'Redo' }
@@ -33,7 +33,7 @@ export function Quiz({ enrolment, item, onDone }) {
           {q.options.map((o, i) => {
             const right = result.answers[q.id] === i + 1, mine = answers[q.id] === i + 1
             return (
-              <div key={i} className={right ? 'ok' : mine ? 'no' : ''}>
+              <div key={i} className={right ? (mine ? 'ok pop' : 'ok') : mine ? 'no shake' : ''}>
                 <span>{o}</span>
                 {(right || mine) && <b>{right ? (mine ? 'Your answer, correct' : 'Correct answer') : 'Your answer, wrong'}</b>}
               </div>
@@ -193,20 +193,20 @@ export function Learn() {
                   <span><h3>Week {w}</h3> <span className="mu">{noteFor(items)}</span></span>
                   <span className="wkend">
                     <span className="mu">{isOpen ? 'Close' : 'Open'}</span>
-                    {lessons.length > 0 && <span className={`ring${count === lessons.length ? ' full' : count ? ' part' : ''}`} role="img" aria-label={`${count} of ${lessons.length} lessons completed`}>{count}/{lessons.length}</span>}
+                    {lessons.length > 0 && <span className={`ring${count === lessons.length ? ' full' : count ? ' part' : ''}`} role="img" aria-label={`${count} of ${lessons.length} lessons completed`} style={{ '--turn': count / lessons.length }}>{count}/{lessons.length}</span>}
                   </span>
                 </button>
-                {isOpen && items.map((x) => (
+                <div className={`fold${isOpen ? ' open' : ''}`}><div>
+                {items.map((x) => (
                   <div className={`wkrow${x.closed && x.status !== 'done' ? ' closed' : ''}`} key={x.item_id}>
                     <span className="break"><span className="mu">{x.kind === 'lesson' ? `Day ${x.day ?? 1}` : x.kind === 'final' ? 'Final project' : x.kind === 'mini' ? 'Mini project' : 'Assignment'}</span><br />{x.title}</span>
                     <span className="wkend">
                       {x.unlocked ? <Link className="lk" to={`/docs/${id}/${x.item_id}`}>{action(x)}</Link> : <span className="mu">Opens {showDate(x.unlocks_on)}</span>}
-                      <span className="tickslot">{done.includes(x.item_id) && (
-                        <svg width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Completed"><circle cx="10" cy="10" r="10" fill="#17693a" /><path d="M5.5 10.5l3 3 6-6.5" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                      )}</span>
+                      <span className="tickslot">{done.includes(x.item_id) && <Tick id={`${profile.id}:${x.item_id}`} visible={isOpen} />}</span>
                     </span>
                   </div>
                 ))}
+                </div></div>
               </article>
             )
           })}

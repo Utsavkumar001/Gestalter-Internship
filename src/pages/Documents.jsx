@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { supabase } from '../supabase'
 import { showDate } from '../util'
-import { Btn, Logo, PageLoading, party } from '../ui'
+import { Btn, Logo, PageLoading, party, toast } from '../ui'
 
 const verifyLink = (code) => `${window.location.origin}/verify/${code}`
 const LABEL = { certificate: 'Certificate of Completion', lor: 'Letter of Recommendation' }
@@ -44,6 +44,20 @@ export function Verify() {
   )
 }
 
+function CopyLink({ link }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(t)
+  }, [copied])
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true) }
+    catch { toast(`Could not copy. The link is ${link}`, 'error') }
+  }
+  return <button type="button" className={`copylink${copied ? ' done' : ''}`} onClick={copy} aria-live="polite">{copied ? '✓ Copied' : 'Copy verify link'}</button>
+}
+
 export function DocumentPage() {
   const { code } = useParams()
   const [doc, setDoc] = useState(undefined)
@@ -65,6 +79,7 @@ export function DocumentPage() {
     <div className="wrap page" style={{ paddingBottom: 40 }}>
       <div className="noprint" style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'center' }}>
         <button type="button" className="btn" onClick={() => window.print()}>Download as PDF</button>
+        <CopyLink link={verifyLink(code)} />
         <a className="lk" href={`https://www.linkedin.com/sharing/share-offsite/?url=${link}`} target="_blank" rel="noreferrer">Share on LinkedIn</a>
         {doc.type === 'certificate' && <a className="lk" href={`https://wa.me/?text=${message}`} target="_blank" rel="noreferrer">Share on WhatsApp</a>}
       </div>

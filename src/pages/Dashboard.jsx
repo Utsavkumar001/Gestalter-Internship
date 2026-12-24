@@ -86,7 +86,8 @@ export function Dashboard() {
   const { profile } = useAuth()
   const [list, setList] = useKept('enrolments', null)
   const [news, setNews] = useKept('news', [])
-  const [batches, setBatches] = useKept('open', [])
+  const [kept, setBatches] = useKept('open', null)
+  const batches = kept ?? []
   useEffect(() => {
     supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(5).then(({ data }) => setNews(data ?? []))
     supabase.rpc('open_batches').then(({ data }) => setBatches(data ?? []))

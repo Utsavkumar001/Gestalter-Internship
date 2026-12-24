@@ -143,16 +143,84 @@ export function DraftForm({ draft, children, ...props }) {
 }
 
 // ---- small pieces ------------------------------------------------------------
-export function Password({ label, ...props }) {
+// the same rules Supabase checks, so the form never sends a password it will refuse
+const RULES = [
+  { key: '8+', name: 'length', need: '8 characters', test: (v) => v.length >= 8 },
+  { key: 'a', name: 'lowercase', test: (v) => /[a-z]/.test(v) },
+  { key: 'A', name: 'uppercase', test: (v) => /[A-Z]/.test(v) },
+  { key: '1', name: 'digit', test: (v) => /[0-9]/.test(v) },
+  { key: '#', name: 'symbol', test: (v) => /[!@#$%^&*()_+\-=\[\]{};'\\:"|<>?,./`~]/.test(v) },
+]
+
+// with `rules`, five keys under the box press down and light up as the password meets them
+export function Password({ label, rules = false, ...props }) {
   const [shown, setShown] = useState(false)
+  const [value, setValue] = useState('')
+  const input = useRef(null)
+  const met = RULES.map((r) => r.test(value))
+  const count = met.filter(Boolean).length
+  const missing = RULES.filter((_, i) => !met[i]).map((r) => r.need ?? r.name).join(', ')
+  useEffect(() => { if (rules) input.current.setCustomValidity(value && missing ? `Still needed: ${missing}` : '') }, [rules, value, missing])
   return (
-    <label className="fld">{label}
-      <span className="pw">
-        <input required {...props} type={shown ? 'text' : 'password'} />
-        <button type="button" className="eye" aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
-      </span>
-    </label>
+    <div>
+      <label className="fld">{label}
+        <span className="pw">
+          <input ref={input} required {...props} type={shown ? 'text' : 'password'} onChange={(e) => setValue(e.target.value)} />
+          <button type="button" className="eye" aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</button>
+        </span>
+      </label>
+      {rules && (
+        <div className={`pwrules${count === RULES.length ? ' all' : ''}`}>
+          <div className="pwmeter" aria-hidden="true"><i style={{ transform: `scaleX(${count / RULES.length})` }} /></div>
+          <ul aria-label="Password needs">
+            {RULES.map((r, i) => (
+              <li key={r.key} className={met[i] ? 'met' : ''}>
+                <b aria-hidden="true">{r.key}</b><span>{r.name}<span className="sr">{met[i] ? ', done' : ', needed'}</span></span>
+              </li>
+            ))}
+          </ul>
+          <p className="pwsay" role="status">{count === RULES.length ? 'Strong password. All set.' : ''}</p>
+        </div>
+      )}
+    </div>
   )
+}
+
+// a green tick that draws itself the first time it is actually seen
+const seenTicks = new Set()
+export function Tick({ id, visible = true }) {
+  const [fresh] = useState(() => !seenTicks.has(id))
+  useEffect(() => { if (visible) seenTicks.add(id) }, [id, visible])
+  return (
+    <svg className={`tick${fresh ? ' new' : ''}`} width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Completed">
+      <circle cx="10" cy="10" r="10" fill="#17693a" />
+      <path d="M5.5 10.5l3 3 6-6.5" pathLength="1" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+// thin orange line at the top of the screen showing how far the page's text has been read
+export function ReadBar({ target }) {
+  const bar = useRef(null)
+  useEffect(() => {
+    const draw = () => {
+      const el = target.current, b = bar.current
+      if (!el || !b) return
+      const box = el.getBoundingClientRect()
+      const start = box.top + window.scrollY - 90
+      const end = box.bottom + window.scrollY - window.innerHeight
+      // nothing to show when the whole text already fits on the screen
+      b.parentElement.hidden = end - start < 120
+      b.style.transform = `scaleX(${Math.min(1, Math.max(0, (window.scrollY - start) / (end - start)))})`
+    }
+    const watch = new ResizeObserver(draw)
+    if (target.current) watch.observe(target.current)
+    window.addEventListener('scroll', draw, { passive: true })
+    window.addEventListener('resize', draw)
+    draw()
+    return () => { watch.disconnect(); window.removeEventListener('scroll', draw); window.removeEventListener('resize', draw) }
+  }, [target])
+  return <div className="readbar noprint" aria-hidden="true"><i ref={bar} /></div>
 }
 
 const Lines = ({ widths }) => (

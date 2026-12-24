@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { DOMAINS, FEES, FEE_NOTE } from '../data'
@@ -16,6 +16,28 @@ function useFees() {
       .then(({ data }) => data?.length && setFees(data.map((f) => [f.weeks, f.amount_inr])))
   }, [])
   return fees
+}
+
+// the line fills as you scroll, and each week slides in when you reach it
+function Timeline({ children }) {
+  const list = useRef(null)
+  useEffect(() => {
+    const el = list.current
+    const seen = new IntersectionObserver((found) => found.forEach((f) => {
+      // weeks already scrolled past (a jump down the page) count as reached
+      if (f.isIntersecting || f.boundingClientRect.top < 0) { f.target.classList.add('in'); seen.unobserve(f.target) }
+    }), { rootMargin: '0px 0px -8% 0px' })
+    for (const li of el.children) seen.observe(li)
+    const fill = () => {
+      const box = el.getBoundingClientRect()
+      el.style.setProperty('--fill', Math.min(1, Math.max(0, (window.innerHeight * 0.7 - box.top) / box.height)))
+    }
+    window.addEventListener('scroll', fill, { passive: true })
+    window.addEventListener('resize', fill)
+    fill()
+    return () => { seen.disconnect(); window.removeEventListener('scroll', fill); window.removeEventListener('resize', fill) }
+  }, [])
+  return <ol className="line grow" ref={list}>{children}</ol>
 }
 
 // the main button depends on who is looking
@@ -140,9 +162,9 @@ export function Domain() {
   const fees = useFees()
   const start = useStart()
   const [weeks, setWeeks] = useState(8)
-  const [batches, setBatches] = useKept('open', [])
+  const [batches, setBatches] = useKept('open', null)
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useKept(`options:${slug}:${weeks}`, [])
+  const [options, setOptions] = useKept(`options:${slug}:${weeks}`, null)
   useEffect(() => {
     let live = true
     supabase.from('final_options').select('id, title, summary').eq('domain_slug', slug).eq('duration', weeks).order('position')
@@ -155,7 +177,7 @@ export function Domain() {
   if (index < 0) return <Navigate to="/unpaid" replace />
   const d = PLANS[slug]
   const plan = d.plans[weeks]
-  const next = batches.find((b) => b.domain_slug === slug && b.seats_left > 0)
+  const next = batches?.find((b) => b.domain_slug === slug && b.seats_left > 0)
   const fee = `₹${fees.find(([w]) => w === weeks)?.[1] ?? ''}`
   const minis = plan.weeks.filter((_, i) => isMini(i + 1)).length
   const join = start(`?domain=${slug}&weeks=${weeks}`)
@@ -209,11 +231,11 @@ export function Domain() {
           <div>
             <h2>Week by week</h2>
             <p className="mu" style={{ margin: '8px 0 18px' }}>Each week has five daily lessons with quizzes, and one graded task. Orange weeks are mini projects.</p>
-            <ol className="line ra" key={`${slug}-${weeks}`}>
+            <Timeline key={`${slug}-${weeks}`}>
               {plan.weeks.map(([lesson, task], i) => {
                 const n = i + 1
                 return (
-                  <li key={n} className={`wk${isMini(n) ? ' mini' : ''}${n === weeks ? ' last' : ''}`} style={{ animationDelay: `${Math.min(i * 45, 500)}ms` }}>
+                  <li key={n} className={`wk${isMini(n) ? ' mini' : ''}${n === weeks ? ' last' : ''}`}>
                     <span className="node">{n}</span>
                     <div className="card">
                       <div><small>Week {n} lessons</small><strong>{lesson}</strong></div>
@@ -223,15 +245,17 @@ export function Domain() {
                   </li>
                 )
               })}
-            </ol>
+            </Timeline>
           </div>
         </div>
       </section>
 
       <section className="fin">
         <p style={{ color: '#fda55c', fontWeight: 600 }}>Final project for {weeks} weeks</p>
-        <h3>{options.length ? `Choose one of ${options.length} projects` : plan.final}</h3>
-        {options.length > 0 && (
+        {supabase && options === null
+          ? <div aria-busy="true" aria-label="Loading projects"><div className="sk" style={{ width: '70%', height: 44 }} /><div className="sk" style={{ width: '55%' }} /><div className="sk" style={{ width: '48%' }} /></div>
+          : <h3>{options?.length ? `Choose one of ${options.length} projects` : plan.final}</h3>}
+        {options?.length > 0 && (
           <ul style={{ color: '#c9cdd8', marginTop: 18, paddingLeft: 20, maxWidth: 640 }}>
             {options.map((o) => <li key={o.id} style={{ marginBottom: 8 }}><b style={{ color: '#fff' }}>{o.title}</b>: {o.summary}</li>)}
           </ul>
@@ -261,10 +285,10 @@ export function Domain() {
 
       <section className="sec">
         <h2>Next batch</h2>
-        <div className="surf ticket">
-          <div><span className="mu">Starts</span><b>{next ? showDate(next.start_date) : 'To be announced'}</b></div>
-          <div><span className="mu">Register by</span><b>{next ? showDate(next.registration_closes) : '—'}</b></div>
-          <div><span className="mu">Seats left</span><b>{next ? next.seats_left : '—'}</b></div>
+        <div className="surf ticket" aria-busy={(supabase && !batches) || undefined}>
+          {[['Starts', next ? showDate(next.start_date) : 'To be announced'], ['Register by', next ? showDate(next.registration_closes) : '—'], ['Seats left', next ? next.seats_left : '—']].map(([label, value]) => (
+            <div key={label}><span className="mu">{label}</span>{supabase && !batches ? <div className="sk" style={{ width: '75%', height: 22 }} /> : <b>{value}</b>}</div>
+          ))}
           <div><span className="mu">You chose</span><b>{weeks} weeks</b></div>
         </div>
       </section>
