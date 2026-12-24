@@ -70,7 +70,7 @@ export function Enrol() {
     const { data, error } = await supabase.rpc('quote', {
       p_batch: chosen.batch_id, p_domain: form.domain, p_weeks: Number(form.weeks), p_coupon: coupon,
     })
-    if (error) return setState((s) => ({ ...s, error: error.message }))
+    if (error || data[0].problem) return setState((s) => ({ ...s, error: error?.message ?? data[0].problem }))
     setApplied(coupon); setPrice(data[0].amount); toast('Coupon applied.')
   }
 
@@ -168,10 +168,10 @@ export function Enrol() {
                 <label className="ch" key={w}><input type="radio" name="weeks" checked={Number(form.weeks) === w} onChange={() => pick('weeks', w)} /><span><b>{w} weeks</b><br /><span className="mu">₹{a}</span></span></label>
               ))}
             </div>
-            <label className="fld" style={{ marginTop: 20 }}>Name on certificate<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} /></label>
+            <label className="fld" style={{ marginTop: 20 }}>Name on certificate<input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={100} /></label>
             <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', marginTop: 20 }}>
               <label className="fld" style={{ flex: 1, minWidth: 0 }}>Coupon code (optional)
-                <input value={coupon} autoCapitalize="characters" onChange={(e) => { setCoupon(e.target.value); setApplied(''); setPrice(null); setState((s) => ({ ...s, error: '' })) }} />
+                <input value={coupon} maxLength={40} autoCapitalize="characters" onChange={(e) => { setCoupon(e.target.value); setApplied(''); setPrice(null); setState((s) => ({ ...s, error: '' })) }} />
               </label>
               <button type="button" className="btn lt" onClick={applyCoupon} disabled={!chosen || !coupon.trim()}>Apply</button>
             </div>

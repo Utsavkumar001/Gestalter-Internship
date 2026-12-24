@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>Code result</title>
+<script>
+// shows the page it is sent by the lesson that holds this frame, and nothing else
+addEventListener('message', (e) => {
+  if (window === parent || e.source !== parent || typeof e.data !== 'string') return
+  document.open()
+  document.write(e.data)
+  document.close()
+}, { once: true })
+</script>

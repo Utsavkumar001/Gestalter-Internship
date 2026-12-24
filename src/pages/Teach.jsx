@@ -153,7 +153,7 @@ function Content({ domain, batches }) {
                 </select></label>
                 <label className="fld">Week (a final project uses week {duration})<input type="number" name="week" min="1" max={duration} defaultValue={editing?.week ?? 1} required /></label>
                 <label className="fld">Day (lessons only, 1 to 5)<input type="number" name="day" min="1" max="5" defaultValue={editing?.day ?? 1} required /></label>
-                <label className="fld">Title<input name="title" defaultValue={editing?.title} required /></label>
+                <label className="fld">Title<input name="title" defaultValue={editing?.title} required maxLength={200} /></label>
                 <label className="fld">Details (## heading, - list, ``` code box)<textarea name="body" rows={6} defaultValue={editing?.body} /></label>
                 <label className="fld">Quiz (optional): question | option | *correct option<textarea name="quiz" rows={3} defaultValue={quizText} /></label>
                 {deleting === null && boxes}
@@ -212,7 +212,7 @@ function Reviews({ domain }) {
             <span><b>{r.student}</b>, {r.title}, <span className={r.status === 'done' ? 'good' : r.status === 'redo' ? 'err' : ''}>{r.status.replace('_', ' ')}</span></span></label>
           <a className="lk break" href={r.github_url} target="_blank" rel="noreferrer">{r.github_url}</a>
           {r.same_link && <p className="err">Another student has submitted this same link.</p>}
-          <label className="fld" style={{ margin: '10px 0 14px' }}>Comment<input list="saved-comments" value={comments[r.id] ?? r.comment} onChange={(e) => setComments({ ...comments, [r.id]: e.target.value })} /></label>
+          <label className="fld" style={{ margin: '10px 0 14px' }}>Comment<input list="saved-comments" maxLength={2000} value={comments[r.id] ?? r.comment} onChange={(e) => setComments({ ...comments, [r.id]: e.target.value })} /></label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {[['done', 'Mark done'], ['redo', 'Undone: ask to redo'], ['under_review', 'Under review']].map(([status, label]) => (
               <Btn key={status} className={status === 'done' ? '' : 'lt'} busy={busy} onClick={() => { remember(comments[r.id]); mark([r.id], status, comments[r.id]) }}>{label}</Btn>
@@ -266,7 +266,7 @@ function Messages({ domain, batches, isMain }) {
           {doubts.map((d) => (
             <DraftForm draft={`reply:${d.id}`} key={d.id} onSubmit={(e) => answer(e, d)}>
               <p className="break" style={{ marginTop: 14 }}><b>{d.enrolments.name_on_certificate}:</b> {d.message}</p>
-              <label className="fld" style={{ marginTop: 10 }}>Reply<textarea name="answer" required rows={2} /></label>
+              <label className="fld" style={{ marginTop: 10 }}>Reply<textarea name="answer" required rows={2} maxLength={4000} /></label>
               <div style={{ marginTop: 12 }}><Btn type="submit" className="lt" busy={busy}>Send reply</Btn></div>
             </DraftForm>
           ))}
@@ -281,7 +281,7 @@ function Messages({ domain, batches, isMain }) {
           ))}
           <DraftForm draft={`announce:${domain}`} onSubmit={post}>
             <div className="stack sm" style={{ marginTop: 14 }}>
-              <label className="fld">New announcement<textarea name="body" required rows={2} /></label>
+              <label className="fld">New announcement<textarea name="body" required rows={2} maxLength={2000} /></label>
               <label className="fld">Batch<select name="batch"><option value="">All batches</option>{batches.map((b) => <option key={b.id} value={b.id}>Starts {showDate(b.start_date)}</option>)}</select></label>
               {isMain && <label className="clickrow"><input type="checkbox" name="everyone" />Send to all domains</label>}
               {error && <p className="err">{error}</p>}

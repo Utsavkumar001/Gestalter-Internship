@@ -71,7 +71,7 @@ export function Batches() {
                   <tr key={b.id}>
                     <td><b>{showDate(b.start_date)}</b></td><td data-l="Registration closes">{showDate(b.registration_closes)}</td>
                     <td data-l="Seats">{b.batch_domains.map((d) => `${DOMAINS.find((x) => x.slug === d.domain_slug)?.name} (${d.seats})`).join(', ')}</td>
-                    <td><button type="button" className="lk" onClick={() => { setMessage(null); setEditing(b) }}>Edit</button> &nbsp; <button type="button" className="lk" onClick={() => remove(b)}>Delete</button></td>
+                    <td className="nw"><button type="button" className="lk" onClick={() => { setMessage(null); setEditing(b) }}>Edit</button> &nbsp; <button type="button" className="lk" onClick={() => remove(b)}>Delete</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -177,9 +177,9 @@ export function Coupons() {
               <tbody>
                 {list.map((c) => (
                   <tr key={c.id}>
-                    <td className="break"><b>{c.code}</b></td><td data-l="Off">{c.percent}%</td>
+                    <td className="nw"><b>{c.code}</b></td><td data-l="Off">{c.percent}%</td>
                     <td data-l="Valid">{showDate(c.starts_on)} to {showDate(c.expires_on)}</td><td data-l="Uses">{c.max_uses}</td>
-                    <td>{c.active ? 'On' : 'Off'} &nbsp; <button type="button" className="lk" onClick={() => { setMessage(null); setEditing(c) }}>Edit</button> &nbsp; <button type="button" className="lk" onClick={() => toggle(c)}>{c.active ? 'Switch off' : 'Switch on'}</button></td>
+                    <td className="nw">{c.active ? 'On' : 'Off'} &nbsp; <button type="button" className="lk" onClick={() => { setMessage(null); setEditing(c) }}>Edit</button> &nbsp; <button type="button" className="lk" onClick={() => toggle(c)}>{c.active ? 'Switch off' : 'Switch on'}</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -210,7 +210,7 @@ export function Coupons() {
           <h3>New coupon</h3>
           <DraftForm draft="coupon" onSubmit={create}>
             <div className="stack sm" style={{ marginTop: 14 }}>
-              <label className="fld">Code<input name="code" required minLength={3} /></label>
+              <label className="fld">Code<input name="code" required minLength={3} maxLength={40} /></label>
               <label className="fld">Discount % (1 to 98)<input type="number" name="percent" min="1" max="98" required /></label>
               <div className="two" style={{ gap: 12 }}>
                 <label className="fld">Starts<input type="date" name="starts_on" required /></label>

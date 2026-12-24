@@ -9,6 +9,8 @@ export const keptFor = (userId) => {
   if (userId !== owner) { owner = userId; store = new Map() }
 }
 
+export const forgetKept = () => { store = new Map() }
+
 export const peek = (key) => store.get(key)
 
 export function useKept(key, initial) {

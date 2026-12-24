@@ -34,7 +34,7 @@ export function Profile() {
     })
   }
   const field = (name, label, props) => (
-    <label className="fld">{label}<input name={name} defaultValue={profile[name]} required {...props} /></label>
+    <label className="fld">{label}<input name={name} defaultValue={profile[name]} required maxLength={name === 'full_name' ? 100 : name === 'college' ? 150 : name === 'course' ? 100 : 20} {...props} /></label>
   )
   return (
     <div className="wrap page w680">
@@ -119,7 +119,7 @@ function Admins() {
           const admin = admins.find((a) => a.domain_slug === d.slug)
           return (
             <div className="row" key={d.slug}>
-              <b style={{ minWidth: 160 }}>{d.name}</b><span className="mu break" style={{ flex: 1 }}>{admin?.email ?? 'Not appointed'}</span>
+              <b style={{ minWidth: 160 }}>{d.name}</b><span className="mu break" style={{ flex: '1 1 200px' }}>{admin?.email ?? 'Not appointed'}</span>
               {admin && <button type="button" className="lk" onClick={() => confirm(`Remove ${admin.email} as ${d.name} admin?`)
                 && run('remove_domain_admin', { p_domain: d.slug }, 'Removed.')}>Remove</button>}
             </div>

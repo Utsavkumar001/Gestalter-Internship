@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth'
-import { Linked, PageLoading } from '../ui'
+import { Linked, Loading, PageLoading } from '../ui'
 import { supabase } from '../supabase'
 import { addWeeks, daysUntil, domainName, dueText, shortDate, showDate, todayIST } from '../util'
 import { useKept } from '../kept'
@@ -25,6 +25,7 @@ function Internship({ e }) {
     ?? (!final.unlocked ? `Opens ${shortDate(final.unlocks_on)}` : final.closed ? 'Closed' : 'Not submitted'))
   const next = tasks.filter((i) => (!i.status || i.status === 'redo') && i.due_on >= todayIST()).sort((x, y) => x.due_on.localeCompare(y.due_on))[0]
   const left = daysUntil(addWeeks(start, e.weeks))
+  if (plan === null) return <div className="surf pad"><h2>{domain}</h2><Loading /></div>
   return (
     <>
       <div className="surf pad noprint">

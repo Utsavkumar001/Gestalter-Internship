@@ -4,14 +4,33 @@ export const env = (name: string): string => {
   if (!v) throw new Error(`Missing setting: ${name}`)
   return v
 }
+// only our own site may call these from a browser
+const SITE = (Deno.env.get('SITE_URL') || 'https://internships.gestalter.online').replace(/\/+$/, '')
 const cors = () => ({
-  'Access-Control-Allow-Origin': Deno.env.get('SITE_URL') ?? '*',
+  'Access-Control-Allow-Origin': SITE,
+  Vary: 'Origin',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 })
 export const reply = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors(), 'Content-Type': 'application/json' } })
 export const preflight = () => new Response('ok', { headers: cors() })
+
+// messages meant for the user are passed on; anything about our setup stays in the function log
+export function failure(err: unknown) {
+  // our own and the database's messages are plain Errors; anything else is a fault in the code or network
+  const message = (err as Error)?.constructor === Error ? (err as Error).message : ''
+  console.error(err)
+  return /^(Missing setting|Database error|JWT|JWS|permission denied|duplicate key|.*violates |Authentication failed)/i.test(message) || !message
+    ? 'Something went wrong. Please try again.' : message
+}
+
+// compares two secrets without giving away how much of a guess was right
+export function sameText(a: string, b: string) {
+  let diff = a.length ^ b.length
+  for (let i = 0; i < b.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
 
 // database call; `token` decides whose rights apply
 export async function db(path: string, token: string | null, init: RequestInit = {}) {

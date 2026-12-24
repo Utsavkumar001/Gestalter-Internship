@@ -259,8 +259,8 @@ export function Certificates() {
             <form key={signer.id} onSubmit={saveSigner}>
               <div className="stack sm" style={{ marginTop: 12 }}>
                 <h3>Edit signatory</h3>
-                <label className="fld">Name<input name="name" defaultValue={signer.name} required /></label>
-                <label className="fld">Title<input name="title" defaultValue={signer.title} required /></label>
+                <label className="fld">Name<input name="name" defaultValue={signer.name} required maxLength={100} /></label>
+                <label className="fld">Title<input name="title" defaultValue={signer.title} required maxLength={150} /></label>
                 <label className="fld">New signature image (leave empty to keep the current one)<input type="file" name="image" accept="image/png,image/jpeg" /></label>
                 <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Btn type="submit" busy={busy}>Save changes</Btn><button type="button" className="lk" onClick={() => setSigner(null)}>Cancel</button></div>
               </div>
@@ -268,8 +268,8 @@ export function Certificates() {
           )}
           {!signer && <DraftForm draft="signatory" onSubmit={addSigner}>
             <div className="stack sm" style={{ marginTop: 12 }}>
-              <label className="fld">Name<input name="name" required /></label>
-              <label className="fld">Title<input name="title" placeholder="Founder, Gestalter Studio" required /></label>
+              <label className="fld">Name<input name="name" required maxLength={100} /></label>
+              <label className="fld">Title<input name="title" placeholder="Founder, Gestalter Studio" required maxLength={150} /></label>
               <label className="fld">Signature image (PNG or JPG, under 200 KB)<input type="file" name="image" accept="image/png,image/jpeg" /></label>
               <div><Btn type="submit" className="lt" busy={busy}>Add signatory</Btn></div>
             </div>

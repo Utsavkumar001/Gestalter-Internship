@@ -117,7 +117,7 @@ export function Task({ enrolment, item, reload, showBrief }) {
         </>
       ) : (
         !needsChoice && <form onSubmit={send}>
-          <label className="fld">GitHub link<input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/name/project" required /></label>
+          <label className="fld">GitHub link<input type="url" value={url} maxLength={300} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/name/project" required /></label>
           {error && <p className="err" role="alert" style={{ marginTop: 8 }}>{error}</p>}
           <div style={{ marginTop: 14 }}><Btn type="submit" className="lt" busy={busy}>{item.status ? 'Resubmit' : 'Submit'}</Btn></div>
           <Saved show={saved} />
@@ -220,7 +220,7 @@ export function Learn() {
               </div>
             ))}
             <form onSubmit={ask}>
-              <label className="fld" style={{ marginTop: 12 }}>Ask your doubt<textarea value={message} onChange={(e) => setMessage(e.target.value)} required minLength={3} maxLength={2000} rows={3} /></label>
+              <label className="fld" style={{ marginTop: 12 }}>Ask your doubt<textarea value={message} onChange={(e) => setMessage(e.target.value)} required minLength={3}  maxLength={2000} rows={3} /></label>
               <div style={{ marginTop: 12 }}><Btn type="submit" className="lt" busy={busy}>Send</Btn></div>
               <Saved show={saved} />
             </form>

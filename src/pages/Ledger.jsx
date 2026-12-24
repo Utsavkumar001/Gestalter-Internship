@@ -41,7 +41,7 @@ export function Payments() {
 
   return (
     <section>
-      <div className="two" style={{ gap: 10, alignItems: 'end' }}>
+      <div className="filters">
         <input placeholder="Search receipt no., name, email, phone, payment ID" aria-label="Search" value={f.text} onChange={set('text')} />
         <select value={f.domain} onChange={set('domain')} aria-label="Domain"><option value="">All domains</option>{DOMAINS.map((d) => <option key={d.slug} value={d.slug}>{d.name}</option>)}</select>
         <select value={f.batch} onChange={set('batch')} aria-label="Batch"><option value="">All batches</option>{batches.map((b) => <option key={b} value={b}>{showDate(b)}</option>)}</select>

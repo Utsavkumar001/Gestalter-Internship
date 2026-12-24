@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { supabase } from './supabase'
-import { PageLoading } from './ui'
+import { LoadError, PageLoading } from './ui'
 import { keptFor } from './kept'
 
 const Ctx = createContext(null)
@@ -36,11 +36,11 @@ export function AuthProvider({ children }) {
 
 // Screen guard only. The real protection is the row level security in schema.sql.
 export function Guard({ role, children }) {
-  const { session, profile, error } = useAuth()
+  const { session, profile, error, reload } = useAuth()
   const { pathname } = useLocation()
   if (session === undefined) return <PageLoading />
   if (!session) return <Navigate to="/login" state={{ from: pathname }} replace />
-  if (error) return <p className="wrap page err">Could not load your account: {error}</p>
+  if (error) return <LoadError onRetry={reload} />
   if (!profile) return <PageLoading />
   if (role && profile.role !== role) return <Navigate to={homeFor(profile.role)} replace />
   return children

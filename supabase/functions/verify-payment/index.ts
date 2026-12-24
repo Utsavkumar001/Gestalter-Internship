@@ -1,4 +1,4 @@
-import { confirm, env, preflight, razorpay, reply, signatureOk } from '../_shared/common.ts'
+import { confirm, env, failure, preflight, razorpay, reply, signatureOk } from '../_shared/common.ts'
 declare const Deno: any
 
 // called by the browser right after checkout
@@ -15,6 +15,6 @@ Deno.serve(async (req: Request) => {
     if (payment.status !== 'captured') return reply({ status: 'processing' })
     return reply({ status: await confirm(v.razorpay_order_id, payment.id, payment.amount) })
   } catch (err) {
-    return reply({ error: (err as Error).message }, 400)
+    return reply({ error: failure(err) }, 400)
   }
 })

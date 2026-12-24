@@ -219,3 +219,16 @@ export function Linked({ text }) {
   return String(text ?? '').split(/(https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]'])/).map((part, i) =>
     i % 2 ? <a className="lk" key={i} href={part} target="_blank" rel="noreferrer">{part}</a> : part)
 }
+
+// shown in place of a screen whose data could not be fetched
+export function LoadError({ onRetry }) {
+  return (
+    <div className="wrap page w500">
+      <div className="surf pad" style={{ padding: 36 }} role="alert">
+        <h1 className="pg">Could not load</h1>
+        <p style={{ margin: '16px 0 22px' }}>Check your internet connection and try again.</p>
+        <button type="button" className="btn" onClick={onRetry}>Try again</button>
+      </div>
+    </div>
+  )
+}

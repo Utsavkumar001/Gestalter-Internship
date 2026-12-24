@@ -316,3 +316,13 @@ html.dk .daylist>a.on,html.dk .daylist>a.on:hover{background:#2b344e}
 .t.cards tr{background:#fdfcfa;border:1px solid #ddd9d0;border-radius:16px;padding:12px 16px;margin-bottom:12px}.t.cards td{border:0;padding:4px 0;overflow-wrap:anywhere}.t.cards td[data-l]::before{content:attr(data-l) ": ";color:#596070}
 html.dk .t.cards tr{background:#171e30;border-color:#2c344b}}
 html.dk .wkrow,html.dk .wkadmin,html.dk .qres,html.dk .qres>div:not(.ok):not(.no),html.dk .sel{border-color:#2c344b}html.dk .qres>div.ok{color:#7fd6a2;border-color:#7fd6a2}html.dk .qres>div.no{color:#ff9d98;border-color:#ff9d98}html.dk .ring.full{color:#7fd6a2;border-color:#7fd6a2}
+
+html.dk{color-scheme:dark}
+html.dk input[type=checkbox],html.dk input[type=radio]{accent-color:#ff9a4a}
+html.dk .dsw button{color:#9aa1b5}
+html.dk .dsw button.on{color:#fff}
+@media print{html.dk{color-scheme:light}}
+.t td.nw{white-space:nowrap}
+.filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end}
+.filters>input{grid-column:1/-1}
+@media(max-width:700px){.filters{grid-template-columns:minmax(0,1fr)}}

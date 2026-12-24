@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef } from 'react'
+import { StrictMode, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthProvider, Guard } from './auth'
@@ -13,7 +13,9 @@ import { Learn } from './pages/Learn'
 import { DocumentPage, Verify } from './pages/Documents'
 import { JoiningLetter, Receipt } from './pages/Records'
 import { Docs } from './pages/Docs'
-import { Back, Toaster, clearAllDrafts, toast } from './ui'
+import { Back, LoadError, Toaster, clearAllDrafts, toast } from './ui'
+import { clearFailed, useLoadFailed } from './net'
+import { forgetKept } from './kept'
 import { Footer, Header } from './header'
 import './styles.css'
 
@@ -31,7 +33,17 @@ function useEntry(pathname) {
 }
 
 function Layout() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const failed = useLoadFailed()
+  const [attempt, setAttempt] = useState(0)
+  // drop whatever a failed load left behind, so it is never shown as if it were real
+  const forget = () => { forgetKept(); clearFailed() }
+  const screen = useRef(pathname + search)
+  useEffect(() => {
+    if (screen.current === pathname + search) return
+    screen.current = pathname + search
+    if (failed) forget()
+  }, [pathname, search])
   const navigate = useNavigate()
   const entry = useEntry(pathname)
   // switching domain on "See details" keeps the chosen duration
@@ -48,6 +60,8 @@ function Layout() {
       <Header onLogout={logout} />
       <main className={entry} key={key}>
         <Back />
+        {failed && <LoadError onRetry={() => { forget(); setAttempt(attempt + 1) }} />}
+        <div key={attempt} style={{ display: failed ? 'none' : 'contents' }}>
         <Routes>
           <Route path="/" element={<Navigate to="/unpaid" replace />} />
           <Route path="/unpaid" element={<Unpaid />} />
@@ -76,6 +90,7 @@ function Layout() {
           <Route path="/admin" element={<Guard role="main_admin"><Admin /></Guard>} />
           <Route path="*" element={<Navigate to="/unpaid" replace />} />
         </Routes>
+        </div>
       </main>
       <Toaster />
       <Footer />

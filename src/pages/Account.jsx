@@ -94,7 +94,7 @@ export function Signup() {
     <Box title="Sign up">
       <Google />
       <form className="stack" onSubmit={f.submit}>
-        <Field label="Full name (as it should appear on your certificate)" name="full_name" autoComplete="name" />
+        <Field label="Full name (as it should appear on your certificate)" name="full_name" maxLength={100} autoComplete="name" />
         <Field label="Email" name="email" type="email" autoComplete="email" />
         <Password label="Password (at least 8 characters)" name="password" minLength={8} autoComplete="new-password" />
         <Messages {...f} />

@@ -1,4 +1,4 @@
-import { db, env, preflight, reply } from '../_shared/common.ts'
+import { db, env, failure, preflight, reply, sameText } from '../_shared/common.ts'
 declare const Deno: any
 
 // Brevo's free plan allows 300 a day; some are left for joining letters and logins
@@ -11,8 +11,10 @@ Deno.serve(async (req: Request) => {
     const secret = req.headers.get('x-cron-secret')
     let queued: number
     if (secret) {
-      if (secret !== env('CRON_SECRET')) return reply({ error: 'Not allowed' }, 401)
+      if (!sameText(secret, env('CRON_SECRET'))) return reply({ error: 'Not allowed' }, 401)
       queued = await db('rpc/queue_due_soon', null, { method: 'POST', body: '{}' })
+      // the daily security check; if it fails, the reminders still go out
+      await db('rpc/queue_security_alert', null, { method: 'POST', body: '{}' }).catch(console.error)
     } else {
       const token = req.headers.get('Authorization')?.replace('Bearer ', '')
       if (!token) return reply({ error: 'Please log in' }, 401)
@@ -39,6 +41,6 @@ Deno.serve(async (req: Request) => {
     }
     return reply({ queued, sent })
   } catch (err) {
-    return reply({ error: (err as Error).message }, 400)
+    return reply({ error: failure(err) }, 400)
   }
 })

@@ -188,7 +188,8 @@ function Try({ blocks, id }) {
             </label>
           ))}
         </div>
-        <label>Result<iframe key={shown.run} title="Result of your code" sandbox="allow-scripts allow-forms allow-modals" srcDoc={shown.doc} /></label>
+        <label>Result<iframe key={shown.run} title="Result of your code" sandbox="allow-scripts allow-forms allow-modals" src="/runner.html"
+          onLoad={(e) => e.currentTarget.contentWindow.postMessage(shown.doc, '*')} /></label>
       </div>
     </div>
   )

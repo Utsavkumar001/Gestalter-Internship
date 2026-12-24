@@ -1,4 +1,4 @@
-import { db, env, preflight, razorpay, reply } from '../_shared/common.ts'
+import { db, env, failure, preflight, razorpay, reply } from '../_shared/common.ts'
 declare const Deno: any
 
 Deno.serve(async (req: Request) => {
@@ -13,6 +13,7 @@ Deno.serve(async (req: Request) => {
       method: 'POST',
       body: JSON.stringify({ p_batch: v.batch, p_domain: v.domain, p_weeks: v.weeks, p_name: v.name, p_coupon: v.coupon ?? '' }),
     })
+    if (row.problem) return reply({ error: row.problem }, 400)
     const order = await razorpay('orders', {
       amount: row.amount * 100, currency: 'INR', receipt: `enrolment-${row.enrolment_id}`,
     })
@@ -21,6 +22,6 @@ Deno.serve(async (req: Request) => {
     })
     return reply({ key: env('RAZORPAY_KEY_ID'), orderId: order.id, amount: order.amount })
   } catch (err) {
-    return reply({ error: (err as Error).message }, 400)
+    return reply({ error: failure(err) }, 400)
   }
 })
