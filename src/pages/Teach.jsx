@@ -4,6 +4,7 @@ import { useAuth } from '../auth'
 import { domainName, showDate, todayIST } from '../util'
 import { FEES } from '../data'
 import { Btn, DraftForm, Loading, clearDraft, party, toast, useBusy } from '../ui'
+import { useKept } from '../kept'
 
 // one quiz question per line: question | option | *correct option | option
 const parseQuiz = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((line) => {
@@ -15,13 +16,13 @@ const parseQuiz = (text) => text.split('\n').map((l) => l.trim()).filter(Boolean
 
 function Content({ domain, batches }) {
   const [batch, setBatch] = useState('')
-  const [items, setItems] = useState([])
   const [editing, setEditing] = useState(null)
   const [from, setFrom] = useState('')
   const [message, setMessage] = useState('')
   // newest first, so the first one already started is the running batch
   const running = batches.find((b) => b.start_date <= todayIST()) ?? batches[batches.length - 1]
   const current = Number(batch || running?.id || 0)
+  const [items, setItems] = useKept(`items:${current}:${domain}`, [])
   const [duration, setDuration] = useState(FEES[0][0])
   const { profile } = useAuth()
   const draft = `${profile.id}:item:${current}:${domain}:${duration}:${editing?.id ?? 'new'}`
@@ -171,7 +172,7 @@ function Content({ domain, batches }) {
 }
 
 function Reviews({ domain }) {
-  const [list, setList] = useState(null)
+  const [list, setList] = useKept('reviews', null)
   const [busy, once] = useBusy()
   const [comments, setComments] = useState({})
   const [picked, setPicked] = useState([])
@@ -225,8 +226,8 @@ function Reviews({ domain }) {
 }
 
 function Messages({ domain, batches, isMain }) {
-  const [news, setNews] = useState([])
-  const [doubts, setDoubts] = useState([])
+  const [news, setNews] = useKept('teach-news', [])
+  const [doubts, setDoubts] = useKept(`teach-doubts:${domain}`, [])
   const [busy, once] = useBusy()
   const [error, setError] = useState('')
   const load = () => {
@@ -294,7 +295,7 @@ function Messages({ domain, batches, isMain }) {
 }
 
 export function Teach({ domain, isMain, only }) {
-  const [batches, setBatches] = useState([])
+  const [batches, setBatches] = useKept(`teach-batches:${domain}`, [])
   useEffect(() => {
     supabase.from('batches').select('id, start_date, batch_domains!inner(domain_slug)').eq('batch_domains.domain_slug', domain)
       .order('start_date', { ascending: false }).then(({ data }) => setBatches(data ?? []))

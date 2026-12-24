@@ -7,7 +7,9 @@ import { DOMAINS } from '../data'
 import { nextPath } from '../util'
 import { Teach } from './Teach'
 import { Certificates, Log, Overview, StudentList } from './Students'
+import { Payments } from './Ledger'
 import { Batches, Coupons, Flagged } from './Manage'
+import { useKept } from '../kept'
 
 export function Profile() {
   const { profile, reload } = useAuth()
@@ -92,7 +94,7 @@ export function DomainAdmin() {
 }
 
 function Admins() {
-  const [admins, setAdmins] = useState([])
+  const [admins, setAdmins] = useKept('admins', [])
   const [message, setMessage] = useState(null)
   const [busy, once] = useBusy()
   const load = () => supabase.from('profiles').select('email, domain_slug').eq('role', 'domain_admin')
@@ -140,7 +142,7 @@ function Admins() {
   )
 }
 
-const TABS = ['Overview', 'Students', 'Batches', 'Coupons', 'Certificates', 'Teaching', 'Admins', 'Log']
+const TABS = ['Overview', 'Students', 'Records', 'Batches', 'Coupons', 'Certificates', 'Teaching', 'Admins', 'Log']
 
 function MainTeaching() {
   const [domain, setDomain] = useState(null)
@@ -167,6 +169,7 @@ export function Admin() {
         <>
           {tab === 'Overview' && <><Flagged /><Overview /></>}
           {tab === 'Students' && <StudentList />}
+          {tab === 'Records' && <Payments />}
           {tab === 'Batches' && <Batches />}
           {tab === 'Coupons' && <Coupons />}
           {tab === 'Certificates' && <Certificates />}

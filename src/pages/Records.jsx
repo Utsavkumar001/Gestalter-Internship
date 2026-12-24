@@ -5,13 +5,14 @@ import { useAuth } from '../auth'
 import { supabase } from '../supabase'
 import { addDays, domainName, showDate } from '../util'
 import { Logo, PageLoading } from '../ui'
+import { useKept } from '../kept'
 
 const paidDate = (at) => showDate(new Date(at).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))
 
 function useEnrolment() {
   const id = Number(useParams().id)
   const { profile } = useAuth()
-  const [e, setE] = useState(undefined)
+  const [e, setE] = useKept(`record:${id}`, undefined)
   useEffect(() => {
     supabase.from('enrolments')
       .select('id, weeks, domain_slug, fee_inr, amount_inr, razorpay_payment_id, razorpay_order_id, name_on_certificate, paid_at, batch_domains(batches(start_date))')
@@ -41,8 +42,8 @@ function Paper({ title, children, foot }) {
 
 export function JoiningLetter() {
   const { e, profile } = useEnrolment()
-  const [signer, setSigner] = useState(undefined)
   const id = e?.id
+  const [signer, setSigner] = useKept(`signer:${id}`, undefined)
   useEffect(() => {
     if (id) supabase.rpc('letter_signatory', { p_enrolment: id }).then(({ data }) => setSigner(data?.[0] ?? null))
   }, [id])
@@ -71,18 +72,29 @@ export function JoiningLetter() {
 }
 
 export function Receipt() {
-  const { e, profile } = useEnrolment()
-  if (e === undefined) return <PageLoading />
-  if (!e) return <p className="wrap page">Receipt not found.</p>
+  const { e: enrolment, profile } = useEnrolment()
+  const id = useParams().id
+  // the permanent record made when the money arrived: its number and details never change
+  const [record, setRecord] = useKept(`receipt:${id}`, undefined)
+  useEffect(() => { supabase.rpc('my_receipt', { p_enrolment: Number(id) }).then(({ data }) => setRecord(data?.[0] ?? null)) }, [id])
+  if (enrolment === undefined || record === undefined) return <PageLoading />
+  if (!enrolment) return <p className="wrap page">Receipt not found.</p>
+  const e = record ? {
+    ...enrolment, paid_at: record.paid_at, name_on_certificate: record.name, domain_slug: record.domain_slug, weeks: record.weeks,
+    fee_inr: record.fee_inr, amount_inr: record.amount_inr, razorpay_payment_id: record.payment_id, razorpay_order_id: record.order_id,
+    batch_domains: { batches: { start_date: record.batch_start } },
+  } : enrolment
+  const who = record ?? profile
   const discount = e.fee_inr - e.amount_inr
   return (
     <Paper title="Receipt" foot="Gestalter Studio, hello@gestalter.online">
       <table className="rc info"><tbody>
+        {record && <tr><td>Receipt no.</td><td>{record.receipt_no}</td></tr>}
         <tr><td>Date of payment</td><td>{paidDate(e.paid_at)}</td></tr>
         <tr><td>Received from</td><td>{e.name_on_certificate}</td></tr>
-        <tr><td>Email</td><td>{profile.email}</td></tr>
-        <tr><td>Phone</td><td>{profile.phone}</td></tr>
-        <tr><td>College</td><td>{profile.college}</td></tr>
+        <tr><td>Email</td><td>{who.email}</td></tr>
+        <tr><td>Phone</td><td>{who.phone}</td></tr>
+        <tr><td>College</td><td>{who.college}</td></tr>
       </tbody></table>
       <h3>Payment</h3>
       <table className="rc"><tbody>

@@ -4,35 +4,14 @@ import { useAuth } from '../auth'
 import { Linked, PageLoading } from '../ui'
 import { supabase } from '../supabase'
 import { addWeeks, daysUntil, domainName, dueText, shortDate, showDate, todayIST } from '../util'
+import { useKept } from '../kept'
 
-// one line per week: done, redo, waiting, open or still locked
-function weeks(e, start, plan) {
-  const list = []
-  for (let n = 1; n <= e.weeks; n++) {
-    const items = plan.filter((i) => (i.kind === 'final' ? n === e.weeks : i.week === n))
-    const tasks = items.filter((i) => i.kind !== 'lesson')
-    const opens = addWeeks(start, n - 1)
-    const last = n === e.weeks
-    const now = todayIST() >= opens && todayIST() < addWeeks(start, n)
-    let state = '', label = 'Open'
-    if (todayIST() < start) { state = 'lock'; label = `Opens ${shortDate(start)}` }
-    else if (tasks.some((i) => i.status === 'redo')) { state = 'redo'; label = 'Redo' }
-    else if (tasks.length && tasks.every((i) => i.status === 'done')) { state = 'done'; label = 'Done' }
-    else if (tasks.length && tasks.every((i) => i.status)) label = 'Sent for review'
-    else if (tasks.some((i) => !i.status && i.closed)) label = 'Closed'
-    else if (tasks.some((i) => !i.status && i.due_on < todayIST())) label = 'Overdue'
-    else if (!tasks.length) label = items.length ? 'Lesson' : ''
-    const focus = tasks.find((i) => i.status === 'redo') ?? (now ? tasks[0] : null)
-    list.push({ n, state, label, title: last && plan.some((i) => i.kind === 'final') ? `Week ${n} and final project` : `Week ${n}`, focus: state === 'lock' ? null : focus, now })
-  }
-  return list
-}
 
 function Internship({ e }) {
   const start = e.batch_domains.batches.start_date
   const domain = domainName(e.domain_slug)
-  const [plan, setPlan] = useState(null)
-  const [docs, setDocs] = useState([])
+  const [plan, setPlan] = useKept(`plan:${e.id}`, null)
+  const [docs, setDocs] = useKept(`docs:${e.id}`, [])
   useEffect(() => {
     supabase.rpc('my_plan', { p_enrolment: e.id }).then(({ data }) => setPlan(data ?? []))
     supabase.from('documents').select('code, type, status').eq('enrolment_id', e.id).then(({ data }) => setDocs(data ?? []))
@@ -72,21 +51,6 @@ function Internship({ e }) {
         ))}
       </div>
 
-      {plan?.length > 0 && (
-        <div className="surf pad noprint gap">
-          <h3>Your weeks</h3>
-          <ol className="tl">
-            {weeks(e, start, plan).map((w) => (
-              <li key={w.n} className={w.state}>
-                <i>{w.n}</i>
-                <span>{w.state === 'lock' ? w.title : <Link to={`/learn/${e.id}#week-${w.n}`}>{w.title}{w.focus ? `: ${w.focus.title}` : ''}</Link>}
-                  {w.now && <><br /><small className="mu">This week</small></>}</span>
-                <em>{w.label}</em>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
 
     </>
   )
@@ -119,9 +83,9 @@ function FirstSteps({ profile }) {
 
 export function Dashboard() {
   const { profile } = useAuth()
-  const [list, setList] = useState(null)
-  const [news, setNews] = useState([])
-  const [batches, setBatches] = useState([])
+  const [list, setList] = useKept('enrolments', null)
+  const [news, setNews] = useKept('news', [])
+  const [batches, setBatches] = useKept('open', [])
   useEffect(() => {
     supabase.from('announcements').select('*').order('created_at', { ascending: false }).limit(5).then(({ data }) => setNews(data ?? []))
     supabase.rpc('open_batches').then(({ data }) => setBatches(data ?? []))

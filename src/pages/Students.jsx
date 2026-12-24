@@ -4,11 +4,12 @@ import { supabase } from '../supabase'
 import { DOMAINS } from '../data'
 import { addWeeks, domainName, downloadCSV, showDate, todayIST } from '../util'
 import { Btn, DraftForm, Loading, clearDraft, party, toast, useBusy } from '../ui'
+import { useKept } from '../kept'
 
 function useStudents() {
-  const [students, setStudents] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [batches, setBatches] = useState([])
+  const [students, setStudents] = useKept('students', [])
+  const [loading, setLoading] = useKept('students-loading', true)
+  const [batches, setBatches] = useKept('student-batches', [])
   const load = () => {
     supabase.rpc('student_list').then(({ data }) => { setStudents(data ?? []); setLoading(false) })
     supabase.from('batches').select('id, start_date, batch_domains(domain_slug, seats)').order('start_date', { ascending: false })
@@ -20,7 +21,7 @@ function useStudents() {
 
 export function Overview() {
   const { students, batches } = useStudents()
-  const [pending, setPending] = useState(0)
+  const [pending, setPending] = useKept('pending', 0)
   useEffect(() => { supabase.rpc('review_queue').then(({ data }) =>
     setPending((data ?? []).filter((r) => r.status === 'submitted' || r.status === 'under_review').length)) }, [])
   const paid = students.filter((s) => s.status === 'paid')
@@ -152,9 +153,9 @@ export function StudentList() {
 }
 
 export function Certificates() {
-  const [list, setList] = useState(null)
+  const [list, setList] = useKept('certificates', null)
   const [busy, once] = useBusy()
-  const [signers, setSigners] = useState([])
+  const [signers, setSigners] = useKept('signers', [])
   const [picked, setPicked] = useState([])
   const [message, setMessage] = useState('')
   const load = () => {
@@ -280,7 +281,7 @@ export function Certificates() {
 }
 
 export function Log() {
-  const [list, setList] = useState(null)
+  const [list, setList] = useKept('log', null)
   useEffect(() => { supabase.rpc('activity_list').then(({ data }) => setList(data ?? [])) }, [])
   if (list === null) return <div className="surf pad"><Loading /></div>
   if (!list.length) return <div className="surf pad"><p className="mu">No admin action yet.</p></div>

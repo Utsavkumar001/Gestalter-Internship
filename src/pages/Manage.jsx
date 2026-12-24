@@ -3,12 +3,13 @@ import { supabase } from '../supabase'
 import { DOMAINS, FEES } from '../data'
 import { showDate } from '../util'
 import { Btn, DraftForm, Loading, clearDraft, toast, useBusy } from '../ui'
+import { useKept } from '../kept'
 
 const values = (e) => { e.preventDefault(); return new FormData(e.target) }
 const Message = ({ m }) => m?.error && <p className="err" role="alert">{m.error}</p>
 
 export function Batches() {
-  const [list, setList] = useState(null)
+  const [list, setList] = useKept('batches', null)
   const [message, setMessage] = useState(null)
   const [busy, once] = useBusy()
   const [editing, setEditing] = useState(null)
@@ -120,8 +121,8 @@ export function Batches() {
 }
 
 export function Coupons() {
-  const [list, setList] = useState(null)
-  const [batches, setBatches] = useState([])
+  const [list, setList] = useKept('coupons', null)
+  const [batches, setBatches] = useKept('coupon-batches', [])
   const [message, setMessage] = useState(null)
   const [busy, once] = useBusy()
   const load = () => {

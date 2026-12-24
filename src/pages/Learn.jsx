@@ -5,6 +5,7 @@ import { supabase } from '../supabase'
 import { dueText, showDate, todayIST } from '../util'
 import { Rich } from '../rich'
 import { Btn, Linked, PageLoading, Saved, toast, useBusy, useDraft } from '../ui'
+import { useKept } from '../kept'
 
 const STATUS = { submitted: 'Submitted', under_review: 'Under review', done: 'Done', redo: 'Redo' }
 const KIND = { lesson: 'lesson', assignment: 'assignment', mini: 'mini project', final: 'final project' }
@@ -129,8 +130,8 @@ export function Task({ enrolment, item, reload, showBrief }) {
 export function Learn() {
   const id = Number(useParams().id)
   const { profile } = useAuth()
-  const [plan, setPlan] = useState(null)
-  const [doubts, setDoubts] = useState([])
+  const [plan, setPlan] = useKept(`plan:${id}`, null)
+  const [doubts, setDoubts] = useKept(`doubts:${id}`, [])
   const [message, setMessage, clearMessage, saved] = useDraft(`${profile.id}:doubt:${id}`)
   const [error, setError] = useState('')
   const [busy, once] = useBusy()
@@ -139,7 +140,7 @@ export function Learn() {
     return supabase.rpc('my_plan', { p_enrolment: id }).then(({ data, error }) => { setPlan(data ?? []); setError(error?.message ?? '') })
   }
   useEffect(() => { load() }, [id])
-  const [done, setDone] = useState([])
+  const [done, setDone] = useKept(`done:${id}`, [])
   const [opened, setOpened] = useState({})
   useEffect(() => { supabase.rpc('done_lessons', { p_enrolment: id }).then(({ data }) => setDone(data ?? [])) }, [id])
   // coming from a week on the dashboard: open that week and go to it once the plan has loaded

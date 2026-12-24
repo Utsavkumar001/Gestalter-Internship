@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { homeFor, useAuth } from './auth'
+import { peek } from './kept'
 
 // ---- messages ------------------------------------------------------------
 let lastOk = 0
@@ -183,14 +185,32 @@ export function Logo({ size = 38 }) {
 }
 
 // first screens have nowhere to go back to
-const STARTS = ['/', '/unpaid', '/paid', '/dashboard', '/admin', '/domain-admin']
+// "Back" goes one level up, whatever was opened before. Start pages have no Back.
+const STARTS = ['/', '/unpaid', '/paid', '/dashboard']
+
+function parentOf(pathname, search, role) {
+  const [, page, id, item] = pathname.split('/')
+  const tab = new URLSearchParams(search).get('tab')
+  if (page === 'admin' || page === 'domain-admin') return tab ? `/${page}` : null
+  if (STARTS.includes(pathname)) return null
+  if (page === 'docs') {
+    const week = peek(`plan:${id}`)?.find((x) => String(x.item_id) === item)?.week
+    return `/learn/${id}${week ? `#week-${week}` : ''}`
+  }
+  if (['learn', 'joining-letter', 'receipt', 'enrol'].includes(page)) return '/dashboard'
+  if (page === 'profile') return homeFor(role)
+  if (page === 'document') return role === 'main_admin' ? '/admin?tab=Certificates' : homeFor(role)
+  if (page === 'forgot-password' || page === 'reset-password') return '/login'
+  return '/unpaid'
+}
 
 export function Back() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const navigate = useNavigate()
-  if (STARTS.includes(pathname)) return null
-  // opened directly from a link: there is no earlier page in this tab, so go home
-  const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))
+  const role = useAuth()?.profile?.role
+  if (!parentOf(pathname, search, role)) return null
+  // worked out again on click, when the page has loaded which week this is
+  const back = () => navigate(parentOf(pathname, search, role))
   return <div className="backlink noprint"><button type="button" className="lk" onClick={back}>Back</button></div>
 }
 

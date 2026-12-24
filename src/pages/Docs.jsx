@@ -7,6 +7,7 @@ import { PageLoading } from '../ui'
 import { shortDate, showDate } from '../util'
 import { Rich } from '../rich'
 import { Quiz, Task } from './Learn'
+import { useKept } from '../kept'
 
 const dayName = (i) => (i.kind === 'lesson' ? `Day ${i.day ?? 1}` : i.kind === 'final' ? 'Final project' : 'Friday')
 const workName = (i) => (i.kind === 'mini' ? 'Mini project' : 'Assignment')
@@ -15,7 +16,7 @@ export function Docs() {
   const { id, item } = useParams()
   const enrolment = Number(id)
   const { profile } = useAuth()
-  const [plan, setPlan] = useState(null)
+  const [plan, setPlan] = useKept(`plan:${enrolment}`, null)
   // on a phone the list of days stays folded until asked for
   const [days, setDays] = useState(false)
   useEffect(() => { setDays(false) }, [item])

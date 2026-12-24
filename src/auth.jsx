@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { supabase } from './supabase'
 import { PageLoading } from './ui'
+import { keptFor } from './kept'
 
 const Ctx = createContext(null)
 export const useAuth = () => useContext(Ctx)
@@ -15,8 +16,9 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!supabase) { setSession(null); return }
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s))
+    const take = (s) => { keptFor(s?.user?.id ?? null); setSession(s) }
+    supabase.auth.getSession().then(({ data }) => take(data.session))
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => take(s))
     return () => data.subscription.unsubscribe()
   }, [])
 

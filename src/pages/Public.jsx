@@ -6,10 +6,11 @@ import { PLANS, isMini } from '../plans'
 import { supabase } from '../supabase'
 import { homeFor, useAuth } from '../auth'
 import { rememberNext, showDate } from '../util'
+import { useKept } from '../kept'
 
 // fees come from the database when connected, so they match what students are charged
 function useFees() {
-  const [fees, setFees] = useState(FEES)
+  const [fees, setFees] = useKept('fees', FEES)
   useEffect(() => {
     supabase?.from('fees').select('weeks, amount_inr').order('weeks')
       .then(({ data }) => data?.length && setFees(data.map((f) => [f.weeks, f.amount_inr])))
@@ -139,12 +140,11 @@ export function Domain() {
   const fees = useFees()
   const start = useStart()
   const [weeks, setWeeks] = useState(8)
-  const [batches, setBatches] = useState([])
+  const [batches, setBatches] = useKept('open', [])
   const [open, setOpen] = useState(false)
-  const [options, setOptions] = useState([])
+  const [options, setOptions] = useKept(`options:${slug}:${weeks}`, [])
   useEffect(() => {
     let live = true
-    setOptions([])
     supabase.from('final_options').select('id, title, summary').eq('domain_slug', slug).eq('duration', weeks).order('position')
       .then(({ data }) => { if (live) setOptions(data ?? []) })
     return () => { live = false }
