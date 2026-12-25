@@ -199,6 +199,19 @@ export function Tick({ id, visible = true }) {
   )
 }
 
+// the row a lesson was opened from, so the lesson page can grow out of it
+export const grow = { from: null }
+
+// a small burst the first time a finished week is seen
+const BITS = [[-46, -30, '#fb923c'], [-20, -46, '#1f6f78'], [30, -38, '#17693a'], [44, 10, '#fb923c'], [-44, 24, '#1f6f78'], [14, 42, '#101728']]
+export function Burst({ id }) {
+  const key = `gi-week:${id}`
+  const [fresh] = useState(() => { try { return !localStorage.getItem(key) } catch { return false } })
+  useEffect(() => { try { localStorage.setItem(key, '1') } catch { /* private window */ } }, [key])
+  if (!fresh) return null
+  return <span className="burst" aria-hidden="true">{BITS.map(([x, y, c], i) => <i key={i} style={{ '--x': `${x}px`, '--y': `${y}px`, background: c }} />)}</span>
+}
+
 // thin orange line at the top of the screen showing how far the page's text has been read
 export function ReadBar({ target }) {
   const bar = useRef(null)

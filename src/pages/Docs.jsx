@@ -1,9 +1,9 @@
 // Gestalter Studio Docs: one lesson a day, with the week's days at the side
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../auth'
 import { supabase } from '../supabase'
-import { PageLoading, ReadBar, Tick } from '../ui'
+import { PageLoading, ReadBar, Tick, grow } from '../ui'
 import { shortDate, showDate } from '../util'
 import { Rich } from '../rich'
 import { Quiz, Task } from './Learn'
@@ -26,6 +26,19 @@ export function Docs() {
   const loadDone = useCallback(() => supabase.rpc('done_lessons', { p_enrolment: enrolment }).then(({ data }) => setDone(data ?? [])), [enrolment])
   useEffect(() => { loadDone() }, [loadDone])
   const text = useRef(null)
+  const [place, setPlace] = useKept(`place:${enrolment}`, { opened: {} })
+  const [checked, setChecked] = useState(null)
+  // opened from a row in the weekly plan: the page grows out of that row
+  useLayoutEffect(() => {
+    const from = grow.from, el = text.current
+    if (!from || !el) return
+    grow.from = null
+    const box = el.getBoundingClientRect()
+    const top = box.top + window.scrollY
+    const set = (name, value) => el.style.setProperty(name, `${Math.max(0, value)}px`)
+    set('--t', from.top - top); set('--l', from.left - box.left); set('--r', box.right - from.right); set('--b', top + box.height - from.bottom)
+    el.classList.add('grow')
+  }, [item, Boolean(plan)])
   if (!plan) return <PageLoading />
   const at = plan.findIndex((x) => x.item_id === Number(item))
   const now = plan[at]
@@ -52,16 +65,20 @@ export function Docs() {
       </nav>
       <ReadBar key={`bar-${now.item_id}`} target={text} />
       <article className="surf lesson" key={now.item_id} ref={text}>
-        <h1>{now.title}</h1>
-        <p className="mu">Week {now.week}, {dayName(now)}</p>
+        <header className="lhead">
+          <Link className="lback" to={`/learn/${enrolment}`}
+            onClick={() => setPlace({ ...place, sel: now.week, goto: now.week, opened: { ...place.opened, [now.week]: true } })}>← Back to the week</Link>
+          <p>Week {now.week}, {dayName(now)}</p>
+          <h1>{now.title}</h1>
+        </header>
         {!now.unlocked ? <p style={{ marginTop: 20 }}>This opens on {showDate(now.unlocks_on)}.</p> : (
           <>
             <Rich text={now.body} id={`${profile.id}:${now.item_id}`} />
-            {now.has_quiz && <Quiz enrolment={enrolment} item={now.item_id} onDone={loadDone} />}
+            {now.has_quiz && <Quiz enrolment={enrolment} item={now.item_id} onDone={() => { setChecked(now.item_id); loadDone() }} />}
             {now.kind !== 'lesson' && <div className="handin"><h2>{now.kind === 'final' ? 'Choose and submit' : 'Submit your work'}</h2><Task enrolment={enrolment} item={now} reload={load} showBrief={now.kind === 'final'} /></div>}
           </>
         )}
-        {next?.unlocked && <div className="docnext"><Link className="btn" to={`/docs/${enrolment}/${next.item_id}`}>Next: {nextLabel}</Link></div>}
+        {next?.unlocked && <div className="docnext"><Link className={`btn or${checked === now.item_id ? ' lit' : ''}`} to={`/docs/${enrolment}/${next.item_id}`}>Next: {nextLabel} <i className="nudge" aria-hidden="true">→</i></Link></div>}
       </article>
     </div>
   )

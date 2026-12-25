@@ -4,7 +4,7 @@ import { useAuth } from '../auth'
 import { supabase } from '../supabase'
 import { dueText, showDate, todayIST } from '../util'
 import { Rich } from '../rich'
-import { Btn, Linked, PageLoading, Saved, Tick, toast, useBusy, useDraft } from '../ui'
+import { Btn, Burst, Linked, PageLoading, Saved, Tick, grow, toast, useBusy, useDraft } from '../ui'
 import { useKept } from '../kept'
 
 const STATUS = { submitted: 'Submitted', under_review: 'Under review', done: 'Done', redo: 'Redo' }
@@ -141,7 +141,10 @@ export function Learn() {
   }
   useEffect(() => { load() }, [id])
   const [done, setDone] = useKept(`done:${id}`, [])
-  const [opened, setOpened] = useState({})
+  // which weeks are open and how far down the page was, kept while you read a lesson
+  const [place, setPlace] = useKept(`place:${id}`, { opened: {} })
+  const opened = place.opened
+  const setOpened = (next, more) => setPlace((p) => ({ ...p, ...more, opened: typeof next === 'function' ? next(p.opened) : next }))
   useEffect(() => { supabase.rpc('done_lessons', { p_enrolment: id }).then(({ data }) => setDone(data ?? [])) }, [id])
   // coming from a week on the dashboard: open that week and go to it once the plan has loaded
   const { hash } = useLocation()
@@ -151,6 +154,15 @@ export function Learn() {
     setOpened((o) => ({ ...o, [hash.replace('#week-', '')]: true }))
     document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [ready, hash])
+  useEffect(() => {
+    if (!ready || hash || (place.y == null && !place.goto)) return
+    // after the app has scrolled the new page to the top
+    const timer = setTimeout(() => {
+      if (place.y != null) window.scrollTo(0, place.y)
+      else document.getElementById(`week-${place.goto}`)?.scrollIntoView()
+    }, 30)
+    return () => clearTimeout(timer)
+  }, [ready])
 
   const ask = (e) => {
     e.preventDefault()
@@ -174,10 +186,30 @@ export function Learn() {
     if (task && todayIST() > task.due_on) return 'Task past its due date'
     return current ? 'This week' : 'Open'
   }
+  const running = plan.some((x) => x.week === thisWeek && x.unlocked && x.due_on >= todayIST())
+  const today = running && plan.find((x) => x.week === thisWeek && x.kind === 'lesson' && x.unlocked && !done.includes(x.item_id))
+  const picked = weeks.includes(place.sel) ? place.sel : thisWeek
+  const jump = (w) => {
+    setOpened({ ...opened, [w]: true }, { sel: w })
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setTimeout(() => document.getElementById(`week-${w}`)?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' }), 30)
+  }
+  const leave = (e) => {
+    grow.from = e.currentTarget.closest('.wkrow').getBoundingClientRect()
+    setPlace((p) => ({ ...p, y: window.scrollY }))
+  }
   const action = (x) => (x.kind === 'lesson' ? 'Read the lesson' : x.status ? 'Open' : x.kind === 'final' ? 'See the projects' : x.closed ? 'Open' : 'Submit')
   return (
     <div className="wrap page">
       <h1 className="pg">Your weekly plan</h1>
+      {weeks.length > 1 && (
+        <nav className="wstrip" aria-label="Jump to a week">
+          <div>
+            <i style={{ transform: `translateX(${weeks.indexOf(picked) * 100}%)` }} />
+            {weeks.map((w) => <button type="button" key={w} aria-label={`Week ${w}`} aria-current={w === picked ? 'true' : undefined} onClick={() => jump(w)}>{w}</button>)}
+          </div>
+        </nav>
+      )}
       <div className="flex" style={{ marginTop: 22 }}>
         <div className="f1">
           {error && <p className="err">{error}</p>}
@@ -187,21 +219,24 @@ export function Learn() {
             const lessons = items.filter((x) => x.kind === 'lesson')
             const count = lessons.filter((x) => done.includes(x.item_id)).length
             const isOpen = opened[w] ?? w === thisWeek
+            const full = lessons.length > 0 && count === lessons.length
+            const note = noteFor(items)
             return (
-              <article className="surf pwk" key={w} id={`week-${w}`}>
-                <button type="button" className="wkhead" aria-expanded={isOpen} onClick={() => setOpened({ ...opened, [w]: !isOpen })}>
-                  <span><h3>Week {w}</h3> <span className="mu">{noteFor(items)}</span></span>
+              <article className={`surf pwk${isOpen ? ' on' : ''}${running && w === thisWeek ? ' glow' : ''}`} key={w} id={`week-${w}`}>
+                <button type="button" className="wkhead" aria-expanded={isOpen} onClick={() => setOpened({ ...opened, [w]: !isOpen }, { sel: w })}>
+                  <span><h3>Week {w}</h3> <span className="mu">{full && note === 'Open' ? 'All lessons done' : note}</span></span>
                   <span className="wkend">
-                    <span className="mu">{isOpen ? 'Close' : 'Open'}</span>
+                    <span className="chev" aria-hidden="true">▾</span>
+                    {full && <Burst id={`${profile.id}:${id}:${w}`} />}
                     {lessons.length > 0 && <span className={`ring${count === lessons.length ? ' full' : count ? ' part' : ''}`} role="img" aria-label={`${count} of ${lessons.length} lessons completed`} style={{ '--turn': count / lessons.length }}>{count}/{lessons.length}</span>}
                   </span>
                 </button>
                 <div className={`fold${isOpen ? ' open' : ''}`}><div>
-                {items.map((x) => (
-                  <div className={`wkrow${x.closed && x.status !== 'done' ? ' closed' : ''}`} key={x.item_id}>
-                    <span className="break"><span className="mu">{x.kind === 'lesson' ? `Day ${x.day ?? 1}` : x.kind === 'final' ? 'Final project' : x.kind === 'mini' ? 'Mini project' : 'Assignment'}</span><br />{x.title}</span>
+                {items.map((x, n) => (
+                  <div className={`wkrow${x.closed && x.status !== 'done' ? ' closed' : ''}${x === today ? ' today' : ''}`} key={x.item_id} style={{ '--i': n }}>
+                    <span className="break"><span className="mu">{x.kind === 'lesson' ? `Day ${x.day ?? 1}` : x.kind === 'final' ? 'Final project' : x.kind === 'mini' ? 'Mini project' : 'Assignment'}</span>{x === today && <b className="todaytag">Today</b>}<br />{x.title}</span>
                     <span className="wkend">
-                      {x.unlocked ? <Link className="lk" to={`/docs/${id}/${x.item_id}`}>{action(x)}</Link> : <span className="mu">Opens {showDate(x.unlocks_on)}</span>}
+                      {x.unlocked ? <Link className="lk open" to={`/docs/${id}/${x.item_id}`} onClick={leave} aria-label={`${action(x)}: ${x.title}`}>{action(x)}</Link> : <span className="mu">Opens {showDate(x.unlocks_on)}</span>}
                       <span className="tickslot">{done.includes(x.item_id) && <Tick id={`${profile.id}:${x.item_id}`} visible={isOpen} />}</span>
                     </span>
                   </div>

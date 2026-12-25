@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { DOMAINS } from '../data'
 import { addWeeks, domainName, downloadCSV, showDate, todayIST } from '../util'
@@ -20,18 +20,28 @@ function useStudents() {
 }
 
 export function Overview() {
+  const [, setParams] = useSearchParams()
   const { students, batches } = useStudents()
   const [pending, setPending] = useKept('pending', 0)
   useEffect(() => { supabase.rpc('review_queue').then(({ data }) =>
     setPending((data ?? []).filter((r) => r.status === 'submitted' || r.status === 'under_review').length)) }, [])
   const paid = students.filter((s) => s.status === 'paid')
-  const tiles = [['Enrolled', paid.length], ['Waiting for review', pending], ['Fees received', `₹${students.filter((s) => s.status === 'paid' || s.status === 'removed').reduce((n, s) => n + s.amount_inr, 0)}`], ['Inactive', paid.filter((s) => s.inactive).length]]
+  const received = students.filter((s) => s.status === 'paid' || s.status === 'removed').reduce((n, s) => n + s.amount_inr, 0)
+  // each number opens its own list
+  const tiles = [['Enrolled', paid.length, 'See students', { tab: 'Students', status: 'paid' }], ['Waiting for review', pending, 'Open reviews', { tab: 'Teaching' }],
+    ['Fees received', received, 'See records', { tab: 'Records' }, '₹'], ['Inactive', paid.filter((s) => s.inactive).length, 'See students', { tab: 'Students', status: 'inactive' }]]
   // a batch stays here while its longest course (20 weeks) is still running
   const current = batches.filter((b) => addWeeks(b.start_date, 20) > todayIST())
   return (
     <section>
-      <div className="surf pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 24 }}>
-        {tiles.map(([k, v]) => <div key={k}><p className="mu" style={{ fontSize: 14 }}>{k}</p><p className="disp" style={{ fontSize: 34 }}>{v}</p></div>)}
+      <div className="tiles">
+        {tiles.map(([label, value, action, to, unit]) => (
+          <button type="button" key={label} className={`surf stile${label === 'Waiting for review' && value ? ' calls' : ''}`} onClick={() => setParams(to)}>
+            <span className="mu">{label}</span>
+            <span className="disp">{unit}<span className="num" style={{ '--to': value }} /><span className="sr">{value}</span></span>
+            <span className="lk">{action}</span>
+          </button>
+        ))}
       </div>
       {current.length === 0 && <div className="surf pad gap"><p className="mu">No running or upcoming batch.</p></div>}
       {current.map((b) => (
@@ -55,7 +65,8 @@ export function Overview() {
 export function StudentList() {
   const { students, batches, load, loading } = useStudents()
   const [busy, once] = useBusy()
-  const [f, setF] = useState({ text: '', batch: '', domain: '', status: '' })
+  const [params] = useSearchParams()
+  const [f, setF] = useState({ text: '', batch: '', domain: '', status: params.get('status') ?? '' })
   const [message, setMessage] = useState('')
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
   const startOf = (id) => batches.find((b) => b.id === id)?.start_date

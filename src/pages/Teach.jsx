@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { supabase } from '../supabase'
 import { useAuth } from '../auth'
 import { domainName, showDate, todayIST } from '../util'
@@ -184,12 +185,52 @@ function Reviews({ domain }) {
   useEffect(() => { load() }, [])
   const rows = (list ?? []).filter((r) => r.domain_slug === domain && (showDone || r.status !== 'done'))
 
-  const mark = (ids, status, comment) => once(async () => {
+  // "Mark done" waits a few seconds before it is saved, so that it can be undone
+  const [held, setHeld] = useState(null)
+  const waitingSave = useRef(null)
+  const save = (ids, status, comment) => once(async () => {
     const { error } = await supabase.rpc('review', { p_ids: ids, p_status: status, p_comment: comment ?? null })
     setError(error?.message ?? ''); setPicked([])
     if (!error) { toast({ done: 'Marked done.', redo: 'Sent back to redo.', under_review: 'Marked under review.' }[status]); if (status === 'done') party() }
     await load()
   })
+  const flush = () => {
+    const h = waitingSave.current
+    if (!h) return
+    waitingSave.current = null
+    clearTimeout(h.timer)
+    setHeld(null)
+    return h
+  }
+  // leaving the page saves what is waiting
+  const sendNow = (h) => supabase.rpc('review', { p_ids: h.ids, p_status: 'done', p_comment: h.comment ?? null })
+    .then(({ error }) => toast(error ? error.message : 'Marked done.', error ? 'error' : undefined))
+  useEffect(() => () => { const h = flush(); if (h) sendNow(h) }, [])
+  useEffect(() => {
+    if (!held) return
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [held])
+  const mark = (ids, status, comment) => {
+    const before = flush()
+    if (status !== 'done') {
+      if (before && !before.ids.some((i) => ids.includes(i))) sendNow(before).then(load)
+      return save(ids, status, comment)
+    }
+    if (before) sendNow(before).then(load)
+    const next = { ids, comment, key: Date.now() }
+    next.timer = setTimeout(() => { const h = flush(); if (h) { setPicked([]); save(h.ids, 'done', h.comment) } }, 6000)
+    waitingSave.current = next
+    setHeld(next); setPicked([])
+  }
+  const waited = (at) => {
+    const hours = Math.floor((Date.now() - new Date(at).getTime()) / 3600000)
+    if (hours < 1) return 'Waiting less than an hour'
+    if (hours < 24) return `Waiting ${hours} ${hours === 1 ? 'hour' : 'hours'}`
+    const days = Math.floor(hours / 24)
+    return `Waiting ${days} ${days === 1 ? 'day' : 'days'}`
+  }
   const remember = (text) => {
     if (!text?.trim() || saved.includes(text)) return
     const next = [text, ...saved].slice(0, 15)
@@ -206,21 +247,27 @@ function Reviews({ domain }) {
       {list === null ? <Loading /> : rows.length === 0 && <p className="mu">Nothing to review.</p>}
       <datalist id="saved-comments">{saved.map((c) => <option key={c} value={c} />)}</datalist>
       {rows.map((r) => (
-        <article key={r.id} style={{ borderTop: '1px solid #e7e4dc', padding: '16px 0' }}>
+        <article key={r.id} className={held?.ids.includes(r.id) ? 'held' : ''} style={{ borderTop: '1px solid #e7e4dc', padding: '16px 0' }}>
           <label className="clickrow"><input type="checkbox" checked={picked.includes(r.id)}
             onChange={(e) => setPicked(e.target.checked ? [...picked, r.id] : picked.filter((x) => x !== r.id))} />
             <span><b>{r.student}</b>, {r.title}, <span className={r.status === 'done' ? 'good' : r.status === 'redo' ? 'err' : ''}>{r.status.replace('_', ' ')}</span></span></label>
+          {(r.status === 'submitted' || r.status === 'under_review') && <p className={`waited${Date.now() - new Date(r.submitted_at) > 3 * 86400000 ? ' long' : ''}`}>{waited(r.submitted_at)}</p>}
           <a className="lk break" href={r.github_url} target="_blank" rel="noreferrer">{r.github_url}</a>
           {r.same_link && <p className="err">Another student has submitted this same link.</p>}
           <label className="fld" style={{ margin: '10px 0 14px' }}>Comment<input list="saved-comments" maxLength={2000} value={comments[r.id] ?? r.comment} onChange={(e) => setComments({ ...comments, [r.id]: e.target.value })} /></label>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             {[['done', 'Mark done'], ['redo', 'Undone: ask to redo'], ['under_review', 'Under review']].map(([status, label]) => (
-              <Btn key={status} className={status === 'done' ? '' : 'lt'} busy={busy} onClick={() => { remember(comments[r.id]); mark([r.id], status, comments[r.id]) }}>{label}</Btn>
+              <Btn key={status} className={status === 'done' ? '' : 'lt'} busy={busy} disabled={held?.ids.includes(r.id)} onClick={() => { remember(comments[r.id]); mark([r.id], status, comments[r.id]) }}>{label}</Btn>
             ))}
           </div>
         </article>
       ))}
       {picked.length > 0 && <Btn busy={busy} onClick={() => mark(picked, 'done')}>Mark {picked.length} selected done</Btn>}
+      {held && createPortal(
+        <div className="undo noprint" role="status" key={held.key}>
+          <div><span>Marking {held.ids.length > 1 ? `${held.ids.length} submissions ` : ''}as done</span><button type="button" onClick={() => { flush() }}>Undo</button></div>
+          <i />
+        </div>, document.body)}
     </section>
   )
 }
